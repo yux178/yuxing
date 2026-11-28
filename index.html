@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#ededed" />
+<title>字卡传讯 · 用你写的句子，和梦角谈一场恋爱</title>
+<link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div class="stage">
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+  <div class="glow glow-c"></div>
+
+  <div class="brand" aria-hidden="true">
+    <span class="brand-mark">字</span>
+    <div class="brand-copy">
+      <b>字卡传讯</b>
+      <small>把你写下的句子，变成 TA 的回音</small>
+    </div>
+  </div>
+
+  <div class="phone" id="phone">
+    <div class="statusbar">
+      <span class="sb-time" id="sbTime">9:41</span>
+      <span class="sb-right">
+        <svg class="sb-ico" viewBox="0 0 18 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg class="sb-ico" viewBox="0 0 16 12" aria-hidden="true"><path d="M8 10.6 6.2 8.8a2.6 2.6 0 0 1 3.6 0L8 10.6Zm-3.2-3.2L3.4 6a6.6 6.6 0 0 1 9.2 0l-1.4 1.4a4.6 4.6 0 0 0-6.4 0ZM2 5.6.6 4.2a9.6 9.6 0 0 1 14.8 0L14 5.6a7.6 7.6 0 0 0-12 0Z"/></svg>
+        <span class="sb-batt"><i></i></span>
+      </span>
+    </div>
+
+    <main class="viewport" id="viewport">
+
+      <!-- ============ 消息列表 ============ -->
+      <section class="screen" data-screen="chats">
+        <header class="nav">
+          <h1 class="nav-title">微信</h1>
+          <div class="nav-side">
+            <button class="icon-btn" type="button" data-action="add-contact" aria-label="添加联系人">
+              <svg viewBox="0 0 24 24" class="svg"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+            <button class="icon-btn" type="button" data-action="search-hint" aria-label="搜索">
+              <svg viewBox="0 0 24 24" class="svg"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.4 15.4 4.8 4.8"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="scroll has-tab">
+          <div class="chat-list" id="chatList"></div>
+
+          <div class="home-note" id="homeNote">
+            <div class="home-note-head">
+              <span class="spark">✦</span>
+              <b>今晚的字卡已经准备好了</b>
+            </div>
+            <p>TA 会从你的字卡库里随机抽取句子回复你。去写几句只属于你们的台词吧。</p>
+            <div class="home-note-actions">
+              <button class="mini-btn" type="button" data-screen-go="cards">编辑字卡库</button>
+              <button class="mini-btn ghost" type="button" data-screen-go="settings">调整回复节奏</button>
+            </div>
+          </div>
+        </div>
+        <nav class="tabbar" data-tabbar>
+          <button class="tab active" type="button" data-tab="chats">
+            <svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-4 3.5v-14Z"/></svg><span>微信</span>
+          </button>
+          <button class="tab" type="button" data-tab="discover">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg><span>发现</span>
+          </button>
+          <button class="tab" type="button" data-tab="me">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.8-3.7 3.8-5.8 7.5-5.8s6.7 2.1 7.5 5.8"/></svg><span>我</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- ============ 发现 ============ -->
+      <section class="screen" data-screen="discover">
+        <header class="nav"><h1 class="nav-title">发现</h1></header>
+        <div class="scroll has-tab">
+          <div class="cells">
+            <button class="cell" type="button" data-screen-go="moments">
+              <span class="cell-ico ico-moments">🌸</span>
+              <span class="cell-label">朋友圈</span>
+              <span class="cell-badge" id="momentsBadge" hidden></span>
+              <span class="chev">›</span>
+            </button>
+          </div>
+
+          <div class="cell-section-title">一起做点什么</div>
+          <div class="cells">
+            <button class="cell" type="button" data-screen-go="watch">
+              <span class="cell-ico ico-watch">📺</span>
+              <span class="cell-label">一起看电视<small>粘贴 B 站链接，支持分 P 与合集</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="music">
+              <span class="cell-ico ico-music">🎧</span>
+              <span class="cell-label">一起听歌<small>网易云歌单 · 可登录同步</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="novel">
+              <span class="cell-ico ico-novel">✒️</span>
+              <span class="cell-label">一起写小说<small>你一句我一段，写同一个故事</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="reading">
+              <span class="cell-ico ico-read">📖</span>
+              <span class="cell-label">一起看小说<small>粘贴文本或上传 txt / md</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="divination">
+              <span class="cell-ico" style="background:linear-gradient(145deg,#4b3070,#2b1b44)">🔮</span>
+              <span class="cell-label">塔罗 / 雷诺曼<small>抽一张牌，听听今晚的暗示</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="letters">
+              <span class="cell-ico" style="background:linear-gradient(145deg,#d9a7b8,#b97b8f)">💌</span>
+              <span class="cell-label">信箱<small>写一封信，等 TA 回信</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="game">
+              <span class="cell-ico" style="background:linear-gradient(145deg,#7d8f6b,#55644a)">🎮</span>
+              <span class="cell-label">和 TA 下棋<small>五子棋 · 猜拳 · 猜数字 · 翻牌</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="period">
+              <span class="cell-ico" style="background:linear-gradient(145deg,#ffd9e0,#f7bcc9)">🌷</span>
+              <span class="cell-label">月事记录<small>记录周期 · 预测下一次</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="survey">
+              <span class="cell-ico" style="background:linear-gradient(145deg,#dbe8ff,#bcd4f7)">📝</span>
+              <span class="cell-label">问卷<small>出题，让 TA 回答</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="mood">
+              <span class="cell-ico" style="background:linear-gradient(145deg,#fff1c9,#ffe08a)">🌤️</span>
+              <span class="cell-label">心情日历<small>你和 TA 的今天</small></span>
+              <span class="chev">›</span>
+            </button>
+          </div>
+
+          <div class="discover-tip">
+            <b>小提示</b>
+            <p>所有内容只保存在你的浏览器里。想换设备，就在「我 → 数据管理」导出备份。</p>
+          </div>
+        </div>
+        <nav class="tabbar" data-tabbar>
+          <button class="tab" type="button" data-tab="chats">
+            <svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-4 3.5v-14Z"/></svg><span>微信</span>
+          </button>
+          <button class="tab active" type="button" data-tab="discover">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg><span>发现</span>
+          </button>
+          <button class="tab" type="button" data-tab="me">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.8-3.7 3.8-5.8 7.5-5.8s6.7 2.1 7.5 5.8"/></svg><span>我</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- ============ 我 ============ -->
+      <section class="screen" data-screen="me">
+        <header class="nav"><h1 class="nav-title">我</h1></header>
+        <div class="scroll has-tab">
+          <button class="me-card" type="button" data-action="edit-profile">
+            <span class="avatar avatar-lg user" id="meAvatar"></span>
+            <span class="me-info">
+              <b id="meName">我</b>
+              <small id="meSign">把喜欢写进字卡里。</small>
+            </span>
+            <span class="chev">›</span>
+          </button>
+
+          <div class="cells">
+            <button class="cell" type="button" data-screen-go="cards">
+              <span class="cell-ico ico-cards">🗂️</span>
+              <span class="cell-label">字卡库<small id="cardCountHint">0 张字卡</small></span>
+              <span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-screen-go="settings">
+              <span class="cell-ico ico-mood">🌙</span>
+              <span class="cell-label">梦角与回复节奏<small id="moodHint">自然回信</small></span>
+              <span class="chev">›</span>
+            </button>
+          </div>
+
+          <div class="cells">
+            <button class="cell" type="button" data-action="export-data">
+              <span class="cell-ico ico-data">📦</span>
+              <span class="cell-label">导出备份</span><span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-action="import-data">
+              <span class="cell-ico ico-import">📥</span>
+              <span class="cell-label">导入备份</span><span class="chev">›</span>
+            </button>
+            <button class="cell" type="button" data-action="reset-all">
+              <span class="cell-ico ico-reset">🧹</span>
+              <span class="cell-label">清空并重新开始</span><span class="chev">›</span>
+            </button>
+          </div>
+
+          <p class="me-footer">字卡传讯 v1.0 · 只属于你们的平行宇宙<br/>数据保存在本地浏览器，不会上传到任何服务器。</p>
+        </div>
+        <nav class="tabbar" data-tabbar>
+          <button class="tab" type="button" data-tab="chats">
+            <svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H9l-4 3.5v-14Z"/></svg><span>微信</span>
+          </button>
+          <button class="tab" type="button" data-tab="discover">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/></svg><span>发现</span>
+          </button>
+          <button class="tab active" type="button" data-tab="me">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20c.8-3.7 3.8-5.8 7.5-5.8s6.7 2.1 7.5 5.8"/></svg><span>我</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- ============ 聊天 ============ -->
+      <section class="screen screen-chat" data-screen="chat">
+        <header class="nav nav-chat">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <button class="nav-center" type="button" data-action="char-profile">
+            <h1 class="nav-title" id="chatTitle">沈砚</h1>
+            <span class="nav-sub" id="chatSub"><i class="online-dot"></i>在线</span>
+          </button>
+          <button class="icon-btn" type="button" data-action="chat-menu" aria-label="更多">
+            <svg viewBox="0 0 24 24" class="svg"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </header>
+
+        <div class="chat-scroll" id="chatScroll">
+          <div class="chat-date-hint" id="chatEmptyHint" hidden>
+            <span>字卡传讯已就位。说句话，等 TA 从字卡里挑一句回你。</span>
+          </div>
+          <div class="message-list" id="messageList"></div>
+          <div class="typing-row" id="typingRow" hidden>
+            <span class="avatar avatar-sm char" id="typingAvatar"></span>
+            <span class="typing-wrap">
+              <small class="typing-label" id="typingLabel">对方正在输入…</small>
+              <span class="bubble char typing-bubble"><i></i><i></i><i></i></span>
+            </span>
+          </div>
+        </div>
+
+        <div class="quote-bar" id="quoteBar" hidden></div>
+
+        <footer class="composer">
+          <button class="composer-ico" type="button" id="voiceHintBtn" aria-label="语音">
+            <svg viewBox="0 0 24 24" class="svg"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+          </button>
+          <div class="input-wrap">
+            <textarea id="chatInput" rows="1" placeholder="发消息…" maxlength="2000"></textarea>
+          </div>
+          <button class="composer-ico" type="button" id="emojiBtn" aria-label="表情">☺</button>
+          <button class="composer-ico" type="button" id="plusBtn" aria-label="更多">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button class="send-btn" type="button" id="sendBtn">发送</button>
+        </footer>
+
+        <div class="plus-panel" id="plusPanel" hidden>
+          <div class="plus-grid">
+            <button type="button" data-plus="redpacket"><span class="plus-ico rp">🧧</span><span>红包</span></button>
+            <button type="button" data-plus="call"><span class="plus-ico">📞</span><span>语音通话</span></button>
+            <button type="button" data-plus="moments"><span class="plus-ico">🌸</span><span>朋友圈</span></button>
+            <button type="button" data-plus="watch"><span class="plus-ico">📺</span><span>一起看</span></button>
+            <button type="button" data-plus="music"><span class="plus-ico">🎧</span><span>一起听</span></button>
+            <button type="button" data-plus="novel"><span class="plus-ico">✒️</span><span>一起写</span></button>
+            <button type="button" data-plus="reading"><span class="plus-ico">📖</span><span>一起读</span></button>
+            <button type="button" data-plus="divination"><span class="plus-ico">🔮</span><span>塔罗占卜</span></button>
+            <button type="button" data-plus="letters"><span class="plus-ico">💌</span><span>信箱</span></button>
+            <button type="button" data-plus="game"><span class="plus-ico">🎮</span><span>五子棋</span></button>
+            <button type="button" data-plus="sticker"><span class="plus-ico">🖼️</span><span>表情包</span></button>
+            <button type="button" data-plus="pat"><span class="plus-ico">👋</span><span>拍一拍</span></button>
+            <button type="button" data-plus="cards"><span class="plus-ico">🗂️</span><span>字卡库</span></button>
+          </div>
+        </div>
+
+        <div class="emoji-panel" id="emojiPanel" hidden></div>
+      </section>
+
+      <!-- ============ 朋友圈 ============ -->
+      <section class="screen screen-moments" data-screen="moments">
+        <header class="nav nav-glass">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <h1 class="nav-title">朋友圈</h1>
+          <button class="icon-btn" type="button" data-action="new-moment" aria-label="发布">
+            <svg viewBox="0 0 24 24" class="svg"><rect x="3.5" y="6.5" width="17" height="13" rx="2.5"/><circle cx="12" cy="13" r="4"/><path d="M8 6.5 9.5 4h5L16 6.5"/></svg>
+          </button>
+        </header>
+        <div class="scroll moments-scroll" id="momentsScroll">
+          <div class="moments-cover" id="momentsCover">
+            <div class="cover-art"><span class="cover-moon">🌙</span><span class="cover-star s1">✦</span><span class="cover-star s2">✧</span><span class="cover-star s3">✦</span></div>
+            <div class="cover-user">
+              <span class="avatar avatar-lg user" id="coverAvatar"></span>
+              <b id="coverName">我</b>
+            </div>
+          </div>
+          <div class="moment-quick">
+            <button class="quick-post" type="button" data-action="new-moment">
+              <span class="avatar user avatar-sm" id="quickAvatar"></span>
+              <span>分享今天的此刻…</span>
+            </button>
+            <button class="quick-char" type="button" data-action="char-moment">让 TA 发一条</button>
+          </div>
+          <div class="moments-feed" id="momentsFeed"></div>
+          <div class="moments-foot">— 已经看到这里了 —</div>
+        </div>
+      </section>
+
+      <!-- ============ 字卡库 ============ -->
+      <section class="screen panel" data-screen="cards">
+        <header class="nav">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <h1 class="nav-title">字卡库</h1>
+          <div class="nav-side">
+            <button class="text-btn" type="button" data-action="cards-bulk">批量</button>
+            <button class="icon-btn" type="button" data-action="cards-more" aria-label="更多">
+              <svg viewBox="0 0 24 24" class="svg"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
+            </button>
+          </div>
+        </header>
+        <div class="scene-chips" id="sceneChips"></div>
+        <div class="scroll cards-scroll">
+          <div class="card-editor">
+            <div class="card-editor-head">
+              <span id="cardSceneLabel">聊天</span>
+              <span class="counter" id="cardCounter">0 / 0</span>
+            </div>
+            <textarea id="newCardText" placeholder="写一句 TA 会说的话…&#10;可以用 {{char}} 代表 TA，{{user}} 代表你。"></textarea>
+            <input class="card-status-input" id="newCardStatus" maxlength="30" placeholder="梦角状态（可选）：比如 正在忙 / 在想你" />
+            <div class="card-editor-foot">
+              <span class="hint">一张字卡 = 一条回复</span>
+              <button class="primary-btn" type="button" id="addCardBtn">添加</button>
+            </div>
+          </div>
+          <div class="cards-list" id="cardsList"></div>
+        </div>
+      </section>
+
+      <!-- ============ 设置 ============ -->
+      <section class="screen panel" data-screen="settings">
+        <header class="nav">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <h1 class="nav-title">梦角与节奏</h1>
+          <div class="nav-side"></div>
+        </header>
+        <div class="scroll settings-scroll" id="settingsScroll">
+          <div class="settings-group">
+            <div class="group-title">角色</div>
+            <div class="settings-card profile-edit">
+              <button class="avatar-edit" type="button" data-avatar="char">
+                <span class="avatar avatar-lg char" id="setCharAvatar"></span>
+                <span class="tiny">换头像</span>
+              </button>
+              <div class="profile-fields">
+                <label>梦角昵称<input id="inpCharName" maxlength="16" /></label>
+                <label>TA 的签名<input id="inpCharSign" maxlength="40" /></label>
+              </div>
+            </div>
+            <div class="settings-card profile-edit">
+              <button class="avatar-edit" type="button" data-avatar="user">
+                <span class="avatar avatar-lg user" id="setUserAvatar"></span>
+                <span class="tiny">换头像</span>
+              </button>
+              <div class="profile-fields">
+                <label>你的昵称<input id="inpUserName" maxlength="16" /></label>
+                <label>你的签名<input id="inpUserSign" maxlength="40" /></label>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="group-title">回复节奏</div>
+            <div class="settings-card">
+              <div class="range-row">
+                <div class="range-head"><span>回复速度 · 最短等待</span><output id="outReadMin">0.8 秒</output></div>
+                <input type="range" id="rngReadMin" min="0" max="120" step="0.5" />
+              </div>
+              <div class="range-row">
+                <div class="range-head"><span>回复速度 · 最长等待</span><output id="outReadMax">2.2 秒</output></div>
+                <input type="range" id="rngReadMax" min="0" max="120" step="0.5" />
+              </div>
+              <div class="range-row">
+                <div class="range-head"><span>连发消息概率</span><output id="outMulti">25%</output></div>
+                <input type="range" id="rngMulti" min="0" max="90" step="5" />
+              </div>
+              <div class="range-row">
+                <div class="range-head"><span>连发间隔</span><output id="outGap">1.2 – 2.8 秒</output></div>
+                <input type="range" id="rngGap" min="0" max="8" step="0.2" />
+              </div>
+              <p class="settings-note" id="paceNote">当前像是：自然回信</p>
+            </div>
+
+            <div class="settings-card">
+              <label class="switch-row">
+                <span><b>显示“正在输入…”</b><small>关掉后消息会直接出现</small></span>
+                <input type="checkbox" class="switch" id="swTyping" />
+              </label>
+              <label class="switch-row">
+                <span><b>朋友圈自动互动</b><small>TA 会点赞并评论你的新动态</small></span>
+                <input type="checkbox" class="switch" id="swMoment" />
+              </label>
+              <label class="switch-row">
+                <span><b>看视频时自动说话</b><small>每隔一会儿发来一条观后感</small></span>
+                <input type="checkbox" class="switch" id="swWatch" />
+              </label>
+              <label class="switch-row">
+                <span><b>听歌时自动说话</b><small>像靠在旁边一起听</small></span>
+                <input type="checkbox" class="switch" id="swMusic" />
+              </label>
+              <label class="switch-row">
+                <span><b>通话语音朗读</b><small>用系统语音把字卡念出来</small></span>
+                <input type="checkbox" class="switch" id="swVoice" />
+              </label>
+              <label class="switch-row">
+                <span><b>偷藏你说的话</b><small>TA 偶尔会把你的句子收进字卡库</small></span>
+                <input type="checkbox" class="switch" id="swSteal" />
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="group-title">外观与背景</div>
+            <div class="settings-card">
+              <div class="appearance-row">
+                <span><b>聊天背景</b><small id="chatBgHint">默认的浅灰</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="chat-bg">上传</button>
+                  <button class="ghost-btn small" type="button" data-action="chat-bg-reset">恢复</button>
+                </div>
+              </div>
+              <div class="appearance-row">
+                <span><b>朋友圈背景</b><small id="momentBgHint">默认的月亮封面</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="moment-bg">上传</button>
+                  <button class="ghost-btn small" type="button" data-action="moment-bg-reset">恢复</button>
+                </div>
+              </div>
+              <div class="appearance-row">
+                <span><b>通话背景</b><small id="callBgHint">默认的夜色</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="call-bg">上传</button>
+                  <button class="ghost-btn small" type="button" data-action="call-bg-reset">恢复</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="group-title">数据</div>
+            <div class="cells">
+              <button class="cell" type="button" data-action="export-data"><span class="cell-ico ico-data">📦</span><span class="cell-label">导出备份</span><span class="chev">›</span></button>
+              <button class="cell" type="button" data-action="import-data"><span class="cell-ico ico-import">📥</span><span class="cell-label">导入备份</span><span class="chev">›</span></button>
+              <button class="cell" type="button" data-action="reset-all"><span class="cell-ico ico-reset">🧹</span><span class="cell-label">清空并重新开始</span><span class="chev">›</span></button>
+            </div>
+          </div>
+          <p class="settings-privacy">所有字卡、聊天和作品只存在这台设备的浏览器中。</p>
+        </div>
+      </section>
+
+      <!-- ============ 一起看电视 ============ -->
+      <section class="screen panel screen-dark" data-screen="watch">
+        <header class="nav nav-dark">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">一起看电视</h1><span class="nav-sub" id="watchSub">放映厅</span></div>
+          <button class="text-btn light" type="button" data-action="watch-add">添加</button>
+        </header>
+        <div class="scroll watch-scroll">
+          <div class="player-shell">
+            <div class="player-frame" id="watchPlayer">
+              <div class="player-empty" id="watchEmpty">
+                <span class="player-emoji">📺</span>
+                <b>今晚看点什么？</b>
+                <p>粘贴 B 站视频链接。分 P、合集链接会被自动识别、去重。</p>
+                <button class="primary-btn" type="button" data-action="watch-add">粘贴链接</button>
+              </div>
+            </div>
+            <div class="player-bar">
+              <div class="now-playing">
+                <b id="watchTitle">还没有播放内容</b>
+                <small id="watchMeta">支持 BV / av / 番剧 ep / 合集 sid</small>
+              </div>
+              <div class="player-actions">
+                <button class="round-ghost" type="button" data-action="watch-prev" aria-label="上一集">
+                  <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+                </button>
+                <button class="round-ghost" type="button" data-action="watch-next" aria-label="下一集">
+                  <svg viewBox="0 0 24 24" class="svg"><path d="m9 5 7 7-7 7"/></svg>
+                </button>
+                <a class="round-ghost" id="watchOpenLink" target="_blank" rel="noopener" href="#" aria-label="原网页">
+                  <svg viewBox="0 0 24 24" class="svg"><path d="M14 4h6v6M20 4l-8 8M18 14v5H5V6h5"/></svg>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="watch-note" id="watchNote" hidden></div>
+
+          <div class="watch-section-head">
+            <b>TA 的观影弹幕</b>
+            <span class="live-pill"><i></i>一起看</span>
+          </div>
+          <div class="watch-feed" id="watchFeed"></div>
+          <div class="watch-chat">
+            <input id="watchInput" maxlength="200" placeholder="边看边和 TA 说点什么…" />
+            <button class="primary-btn" type="button" id="watchSend">发送</button>
+          </div>
+
+          <div class="watch-section-head">
+            <b>我的片单</b>
+            <span class="muted" id="watchCount">0 集</span>
+            <button class="mini-note-btn" type="button" data-action="watch-add" style="margin-left:auto">＋ 批量添加</button>
+          </div>
+          <div class="watch-groups" id="watchGroups"></div>
+          <div class="watch-episodes" id="watchEpisodes"></div>
+        </div>
+      </section>
+
+      <!-- ============ 一起听歌 ============ -->
+      <section class="screen panel screen-music" data-screen="music">
+        <header class="nav nav-dark">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">一起听歌</h1><span class="nav-sub" id="musicSub">网易云 · 一起听</span></div>
+          <button class="text-btn light" type="button" data-action="music-account">账号</button>
+        </header>
+        <div class="scroll music-scroll">
+          <div class="music-stage">
+            <div class="record-wrap">
+              <div class="record" id="musicRecord">
+                <img id="musicCover" alt="" />
+                <span class="record-hole"></span>
+                <span class="record-arm"></span>
+              </div>
+              <span class="music-heart h1">♥</span><span class="music-heart h2">♥</span>
+            </div>
+            <div class="track-info">
+              <b id="musicTitle">还没有放歌</b>
+              <small id="musicArtist">从网易云添加一首歌，或者直接登录</small>
+            </div>
+
+            <div class="music-progress">
+              <span id="musicCur">0:00</span>
+              <div class="bar" id="musicBar"><i id="musicBarFill"></i></div>
+              <span id="musicDur">0:00</span>
+            </div>
+
+            <div class="music-controls">
+              <button class="ctrl" type="button" data-action="music-prev" aria-label="上一首">
+                <svg viewBox="0 0 24 24" class="svg"><path d="M18 5v14L8 12l10-7ZM6 5v14"/></svg>
+              </button>
+              <button class="play-big" type="button" id="musicPlayBtn" aria-label="播放">
+                <svg viewBox="0 0 24 24" class="svg" id="musicPlayIcon"><path d="M8 5.5v13l10-6.5-10-6.5Z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button class="ctrl" type="button" data-action="music-next" aria-label="下一首">
+                <svg viewBox="0 0 24 24" class="svg"><path d="M6 5v14l10-7L6 5ZM18 5v14"/></svg>
+              </button>
+            </div>
+
+            <div class="music-secondary">
+              <button class="mini-btn light" type="button" data-action="music-add">添加歌曲</button>
+              <button class="mini-btn light" type="button" data-action="music-mode">快捷 / 登录模式</button>
+              <button class="mini-btn light" type="button" data-action="music-playlist">歌单</button>
+            </div>
+            <div class="music-embed" id="musicEmbed" hidden></div>
+            <div class="music-note" id="musicNote" hidden></div>
+          </div>
+
+          <div class="music-feed-head">
+            <b>TA 在耳机那头</b>
+            <span class="live-pill"><i></i>一起听</span>
+          </div>
+          <div class="music-feed" id="musicFeed"></div>
+          <div class="watch-chat music-chat">
+            <input id="musicInput" maxlength="200" placeholder="和 TA 说点什么…" />
+            <button class="primary-btn" type="button" id="musicSend">发送</button>
+          </div>
+
+          <div class="watch-section-head"><b>播放列表</b><span class="muted" id="musicCount">0 首</span></div>
+          <div class="queue-list" id="musicQueue"></div>
+        </div>
+      </section>
+
+      <div class="music-mini" id="musicMini" hidden>
+        <button class="mm-cover" type="button" data-action="music-open" id="musicMiniOpen" aria-label="打开播放器">
+          <img id="musicMiniCover" alt="" />
+        </button>
+        <div class="mm-info" id="musicMiniInfo" data-action="music-open">
+          <b id="musicMiniTitle">还没有放歌</b>
+          <small id="musicMiniArtist">一起听</small>
+        </div>
+        <button class="mm-btn" type="button" data-action="music-mini-toggle" id="musicMiniToggle" aria-label="播放/暂停">▶</button>
+        <button class="mm-btn" type="button" data-action="music-mini-prev" aria-label="上一首">⏮</button>
+        <button class="mm-btn" type="button" data-action="music-mini-next" aria-label="下一首">⏭</button>
+      </div>
+
+      <!-- ============ 一起写小说 ============ -->
+      <section class="screen panel screen-paper" data-screen="novel">
+        <header class="nav nav-paper">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">一起写小说</h1><span class="nav-sub" id="novelSub">同一个故事</span></div>
+          <button class="text-btn" type="button" data-action="novel-export">导出</button>
+        </header>
+        <div class="scroll paper-scroll">
+          <div class="paper-sheet">
+            <input class="paper-title" id="novelTitle" maxlength="60" placeholder="给这个故事起个名字" />
+            <div class="paper-meta"><span id="novelMeta">0 字</span><span class="paper-dot">·</span><span>你是作者，也是主角</span></div>
+            <div class="novel-blocks" id="novelBlocks"></div>
+          </div>
+          <div class="write-toolbar">
+            <button class="tool-btn" type="button" data-action="novel-add-me">我写一段</button>
+            <button class="tool-btn main" type="button" data-action="novel-continue">让 TA 续写</button>
+            <button class="tool-btn" type="button" data-action="novel-more">更多</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 一起看小说 ============ -->
+      <section class="screen panel screen-paper" data-screen="reading">
+        <header class="nav nav-paper">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">一起看小说</h1><span class="nav-sub" id="readingSub">共读中</span></div>
+          <button class="text-btn" type="button" data-action="reading-import">导入</button>
+        </header>
+        <div class="scroll reading-scroll" id="readingScroll">
+          <div class="reading-empty" id="readingEmpty">
+            <span class="empty-emoji">📖</span>
+            <b>带一本书来，一起读</b>
+            <p>粘贴一段文字，或上传 .txt / .md 文件。TA 会跟着你的进度，时不时说句读后感。</p>
+            <div class="empty-actions">
+              <button class="primary-btn" type="button" data-action="reading-paste">粘贴文本</button>
+              <button class="ghost-btn" type="button" data-action="reading-import">上传文件</button>
+            </div>
+            <p class="empty-tip">文件只在本机解析，不会上传。</p>
+          </div>
+
+          <div class="reader" id="reader" hidden>
+            <div class="reader-bookbar">
+              <select id="readerChapter" class="reader-select"></select>
+              <span class="reader-page" id="readerPage">1 / 1 页</span>
+            </div>
+            <div class="reader-paper">
+              <h2 id="readerChapterTitle">第一章</h2>
+              <div class="reader-text" id="readerText"></div>
+            </div>
+            <div class="reader-nav">
+              <button class="ghost-btn" type="button" data-action="reader-prev">上一页</button>
+              <input type="range" id="readerProgress" min="0" max="100" value="0" />
+              <button class="ghost-btn" type="button" data-action="reader-next">下一页</button>
+            </div>
+
+            <div class="reader-marks">
+              <div class="watch-section-head"><b>TA 的批注</b><span class="live-pill"><i></i>同步阅读</span></div>
+              <div class="reader-notes" id="readerNotes"></div>
+              <button class="mini-note-btn" type="button" id="readerAskBtn">让 TA 说点什么</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 塔罗 / 雷诺曼 ============ -->
+      <section class="screen panel screen-divination" data-screen="divination">
+        <header class="nav nav-dark">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">塔罗 / 雷诺曼</h1><span class="nav-sub" id="divSub">今晚的暗示</span></div>
+          <button class="text-btn light" type="button" data-action="div-history">记录</button>
+        </header>
+        <div class="scroll divination-scroll">
+          <div class="div-tabs">
+            <button class="active" type="button" data-div-tab="tarot">🃏 塔罗</button>
+            <button type="button" data-div-tab="lenormand">🕯️ 雷诺曼</button>
+          </div>
+          <p class="div-intro" id="divIntro">安静下来，在心里想一个问题。抽一张牌，或者抽三张看过去、现在、未来。</p>
+          <div class="div-question">
+            <label for="divQuestion">你的提问</label>
+            <input id="divQuestion" maxlength="80" placeholder="比如：他最近为什么对我冷淡？" />
+          </div>
+          <div class="div-actions">
+            <button class="primary-btn" type="button" data-div-draw="1">抽一张</button>
+            <button class="ghost-btn" type="button" data-div-draw="3">抽三张</button>
+          </div>
+          <div class="div-question-echo" id="divQuestionEcho" hidden></div>
+          <div class="div-stage" id="divStage"></div>
+          <div class="div-result" id="divResult"></div>
+          <div class="div-comment" id="divComment" hidden></div>
+        </div>
+      </section>
+
+      <!-- ============ 信箱 ============ -->
+      <section class="screen panel screen-letters" data-screen="letters">
+        <header class="nav nav-letter">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">信箱</h1><span class="nav-sub" id="lettersSub">写一封信给 TA</span></div>
+          <button class="text-btn" type="button" data-action="letter-compose">写信</button>
+        </header>
+        <div class="scroll letters-scroll">
+          <div class="letter-tip">
+            <span>✉️</span>
+            <p>写下的信会留在这里。寄出后，TA 会挑一个安静的时刻回信。</p>
+          </div>
+          <div class="letters-list" id="lettersList"></div>
+        </div>
+      </section>
+
+      <!-- ============ 月事记录 ============ -->
+      <section class="screen panel screen-period" data-screen="period">
+        <header class="nav nav-period">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">月事记录</h1><span class="nav-sub" id="periodSub">温柔地记录</span></div>
+          <button class="text-btn" type="button" data-action="period-add">记录</button>
+        </header>
+        <div class="scroll period-scroll">
+          <div class="period-hero">
+            <div class="period-ring" id="periodRing">
+              <small>距离下次</small>
+              <b id="periodDays">--</b>
+              <span>天</span>
+            </div>
+            <div class="period-summary">
+              <div class="period-sum-row"><span>上次开始</span><b id="periodLast">还没有记录</b></div>
+              <div class="period-sum-row"><span>预计下次</span><b id="periodNext">--</b></div>
+              <div class="period-sum-row"><span>平均周期</span><b id="periodCycle">28 天</b></div>
+              <div class="period-sum-row"><span>经期长度</span><b id="periodLength">5 天</b></div>
+            </div>
+          </div>
+          <div class="period-actions">
+            <button class="primary-btn" type="button" data-action="period-today">今天来了</button>
+            <button class="ghost-btn" type="button" data-action="period-add">补记一次</button>
+            <button class="ghost-btn" type="button" data-action="period-settings">周期设置</button>
+          </div>
+          <div class="period-calendar">
+            <div class="calendar-head">
+              <button type="button" data-action="period-prev" aria-label="上个月">‹</button>
+              <b id="periodMonth">2026 年 11 月</b>
+              <button type="button" data-action="period-next" aria-label="下个月">›</button>
+            </div>
+            <div class="calendar-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+            <div class="period-grid" id="periodGrid"></div>
+            <div class="calendar-legend">
+              <span><i class="dot-period"></i>经期</span>
+              <span><i class="dot-predict"></i>预测</span>
+              <span><i class="dot-ovulation"></i>易孕期</span>
+            </div>
+          </div>
+          <div class="period-list-head"><b>记录</b><span class="muted" id="periodCount">0 次</span></div>
+          <div class="period-list" id="periodList"></div>
+          <p class="period-note">预测仅供参考，身体不舒服时请优先照顾自己，必要时去看医生。</p>
+        </div>
+      </section>
+
+      <!-- ============ 问卷 ============ -->
+      <section class="screen panel screen-survey" data-screen="survey">
+        <header class="nav nav-survey">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">问卷</h1><span class="nav-sub" id="surveySub">出题给 TA 答</span></div>
+          <button class="text-btn" type="button" data-action="survey-create">出题</button>
+        </header>
+        <div class="scroll survey-scroll">
+          <div class="survey-tip">
+            <span>📝</span>
+            <p>写下想问 TA 的问题，一行一个。发布后，TA 会认真回答，每一份都会留在这里。</p>
+          </div>
+          <div class="survey-list" id="surveyList"></div>
+        </div>
+      </section>
+
+      <!-- ============ 心情日历 ============ -->
+      <section class="screen panel screen-mood" data-screen="mood">
+        <header class="nav nav-mood">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">心情日历</h1><span class="nav-sub" id="moodSub">今天也要好好的</span></div>
+          <button class="text-btn" type="button" data-action="mood-today">今天</button>
+        </header>
+        <div class="scroll mood-scroll">
+          <div class="mood-today-card">
+            <div class="mood-today-side">
+              <span class="avatar avatar-lg user" id="moodUserAvatar"></span>
+              <b id="moodUserName">我</b>
+              <span class="mood-emoji" id="moodTodayUser">🫥</span>
+              <small id="moodTodayUserLabel">还没选</small>
+            </div>
+            <div class="mood-today-heart">♡</div>
+            <div class="mood-today-side">
+              <span class="avatar avatar-lg char" id="moodCharAvatar"></span>
+              <b id="moodCharName">TA</b>
+              <span class="mood-emoji" id="moodTodayChar">🫥</span>
+              <small id="moodTodayCharLabel">还没选</small>
+            </div>
+            <button class="mood-pick-btn" type="button" data-action="mood-pick-today">选择今天的心情</button>
+          </div>
+          <div class="mood-calendar">
+            <div class="calendar-head">
+              <button type="button" data-action="mood-prev" aria-label="上个月">‹</button>
+              <b id="moodMonth">2026 年 11 月</b>
+              <button type="button" data-action="mood-next" aria-label="下个月">›</button>
+            </div>
+            <div class="calendar-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+            <div class="mood-grid" id="moodGrid"></div>
+          </div>
+          <div class="mood-stats" id="moodStats"></div>
+        </div>
+      </section>
+
+      <!-- ============ 小游戏 ============ -->
+      <section class="screen panel screen-game" data-screen="game">
+        <header class="nav nav-dark">
+          <button class="icon-btn back" type="button" data-back aria-label="返回">
+            <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <div class="nav-center"><h1 class="nav-title">和 TA 玩一会儿</h1><span class="nav-sub" id="gameSub">小游戏</span></div>
+          <button class="text-btn light" type="button" data-action="game-restart">重开</button>
+        </header>
+        <div class="scroll game-scroll">
+          <div class="game-tabs">
+            <button class="active" type="button" data-game-tab="gomoku">⚫ 五子棋</button>
+            <button type="button" data-game-tab="rps">✊ 猜拳</button>
+            <button type="button" data-game-tab="guess">🔢 猜数字</button>
+            <button type="button" data-game-tab="memory">🃏 翻牌</button>
+          </div>
+
+          <div class="game-pane" data-game-pane="gomoku">
+            <div class="game-panel">
+              <div class="game-status" id="gomokuInfo">你执黑，先手。</div>
+              <div class="gomoku-wrap">
+                <div class="gomoku-board" id="gomokuBoard"></div>
+              </div>
+              <div class="game-tip" id="gameTip">把五个子连成一线就赢了。</div>
+              <div class="game-actions">
+                <button class="primary-btn" type="button" data-action="gomoku-restart">再来一局</button>
+                <button class="ghost-btn" type="button" data-action="gomoku-talk">让 TA 说句话</button>
+              </div>
+              <div class="game-score" id="gomokuScore"></div>
+            </div>
+          </div>
+
+          <div class="game-pane" data-game-pane="rps" hidden>
+            <div class="game-panel">
+              <div class="game-status" id="rpsInfo">出拳吧，你赢了 TA 就听你的。</div>
+              <div class="rps-stage">
+                <div class="rps-side"><span id="rpsMe">❔</span><small>你</small></div>
+                <div class="rps-vs">VS</div>
+                <div class="rps-side"><span id="rpsChar">❔</span><small id="rpsCharName">TA</small></div>
+              </div>
+              <div class="rps-actions">
+                <button type="button" data-rps="rock">✊<small>石头</small></button>
+                <button type="button" data-rps="scissors">✌️<small>剪刀</small></button>
+                <button type="button" data-rps="paper">🖐️<small>布</small></button>
+              </div>
+              <div class="game-tip" id="rpsTip">三局两胜也可以，随你。</div>
+              <div class="game-score" id="rpsScore"></div>
+            </div>
+          </div>
+
+          <div class="game-pane" data-game-pane="guess" hidden>
+            <div class="game-panel">
+              <div class="game-status" id="guessInfo">TA 想了一个 1 到 100 的数字，来猜猜看。</div>
+              <div class="guess-ring" id="guessRing">?</div>
+              <div class="guess-input-row">
+                <input type="number" id="guessInput" min="1" max="100" placeholder="输入 1 - 100" inputmode="numeric" />
+                <button class="primary-btn" type="button" data-action="guess-submit">猜</button>
+              </div>
+              <div class="guess-history" id="guessHistory"></div>
+              <div class="game-tip" id="guessTip">每次猜完，TA 都会告诉你大了还是小了。</div>
+              <div class="game-score" id="guessScore"></div>
+            </div>
+          </div>
+
+          <div class="game-pane" data-game-pane="memory" hidden>
+            <div class="game-panel">
+              <div class="game-status" id="memoryInfo">翻开两张一样的牌就能配对。</div>
+              <div class="memory-board" id="memoryBoard"></div>
+              <div class="game-tip" id="memoryTip">用最少的步数把它们都配对。</div>
+              <div class="game-actions">
+                <button class="primary-btn" type="button" data-action="memory-restart">重新洗牌</button>
+              </div>
+              <div class="game-score" id="memoryScore"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 通话层 ============ -->
+      <div class="call-layer" id="callLayer" hidden>
+        <div class="call-bg" id="callBg"></div>
+        <div class="call-glow"><i></i><i></i></div>
+        <div class="call-top">
+          <span class="call-label" id="callLabel">语音通话</span>
+          <span class="call-status" id="callStatus">正在呼叫…</span>
+        </div>
+        <div class="call-person">
+          <div class="call-avatar-wrap">
+            <span class="call-ring"></span>
+            <span class="avatar avatar-xl char" id="callAvatar"></span>
+          </div>
+          <b id="callName">沈砚</b>
+          <small id="callTimer">00:00</small>
+        </div>
+        <div class="call-lines" id="callLines"></div>
+        <div class="call-actions">
+          <button class="call-act" type="button" data-action="call-mute"><span>🎙️</span><small>静音</small></button>
+          <button class="call-act" type="button" data-action="call-msg"><span>💬</span><small>发消息</small></button>
+          <button class="call-act" type="button" data-action="call-bg"><span>🖼️</span><small>背景</small></button>
+          <button class="call-act" type="button" data-action="call-min"><span>▽</span><small>小窗</small></button>
+          <button class="call-act hangup" type="button" data-action="call-hangup"><span>📵</span><small>挂断</small></button>
+        </div>
+      </div>
+
+      <button class="call-mini" id="callMini" type="button" hidden data-action="call-expand">
+        <span class="call-mini-dot"></span>
+        <span class="call-mini-name" id="callMiniName">通话中</span>
+        <span class="call-mini-timer" id="callMiniTimer">00:00</span>
+        <span class="call-mini-open">打开</span>
+      </button>
+
+      <!-- ============ 全局 Tabbar 占位（各页面内已含） ============ -->
+      <div class="toast-wrap" id="toastWrap"></div>
+    </main>
+    <div class="homebar"><i></i></div>
+    <div id="modalRoot"></div>
+    <div class="image-lightbox" id="lightbox" hidden><img alt="" /></div>
+  </div>
+
+  <p class="stage-hint">建议使用 Chrome / Edge 打开 · 数据仅存本地</p>
+</div>
+
+<input type="file" id="hiddenFile" hidden />
+<input type="file" id="importFile" accept="application/json,.json" hidden />
+<input type="file" id="readingFile" accept=".txt,.md,text/plain,text/markdown" multiple hidden />
+<input type="file" id="stickerFile" accept="image/*" hidden />
+<input type="file" id="chatBgFile" accept="image/*" hidden />
+<input type="file" id="momentBgFile" accept="image/*" hidden />
+<input type="file" id="callBgFile" accept="image/*" hidden />
+
+<script src="js/core.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/social.js"></script>
+<script src="js/media.js"></script>
+<script src="js/writing.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/more.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
