@@ -320,11 +320,13 @@
         char: '沈砚',
         userSign: '把喜欢写进字卡里。',
         charSign: '只对你偏心。',
+        userSignImg: '',
         avatarUser: '',
         avatarChar: '',
         userEmoji: '🌸',
         charEmoji: '🌙',
-        momentsCover: ''
+        momentsCover: '',
+        userBg: ''
       },
       settings: {
         readMin: 0.8,
@@ -339,16 +341,23 @@
         musicAuto: true,
         voice: false,
         steal: true,
+        proactive: true,
+        notify: false,
+        voiceClips: true,
         chatBg: '',
         callBg: '',
         watchGap: 35,
         musicGap: 42
       },
       contacts: [
-        { id: 'ct_default', name: '沈砚', sign: '只对你偏心。', avatar: '', emoji: '🌙' }
+        { id: 'ct_default', name: '沈砚', sign: '只对你偏心。', avatar: '', emoji: '🌙', blocked: false, bg: '' }
       ],
       activeContact: 'ct_default',
       cards: seedCards(),
+      cardGroups: [],
+      avatars: [],
+      bgLibrary: [],
+      voiceClips: [],
       messages: [
         { id: uid('msg'), charId: 'ct_default', from: 'char', type: 'text', text: '你终于来了。今天想从哪里开始？', ts: now - 1000 * 60 * 9 },
         { id: uid('msg'), charId: 'ct_default', from: 'char', type: 'text', text: '慢慢说，我在。', ts: now - 1000 * 60 * 8 },
@@ -436,6 +445,7 @@
             scene: c.scene && SCENES.some(function (s) { return s.key === c.scene; }) ? c.scene : 'chat',
             text: c.text,
             status: typeof c.status === 'string' ? c.status : '',
+            groupId: typeof c.groupId === 'string' ? c.groupId : '',
             used: c.used || 0,
             createdAt: c.createdAt || Date.now()
           };
@@ -450,6 +460,10 @@
       music: Object.assign({}, d.music, raw.music || {}),
       stickers: Array.isArray(raw.stickers) ? raw.stickers : [],
       letters: Array.isArray(raw.letters) ? raw.letters : d.letters,
+      cardGroups: Array.isArray(raw.cardGroups) ? raw.cardGroups : [],
+      avatars: Array.isArray(raw.avatars) ? raw.avatars : [],
+      bgLibrary: Array.isArray(raw.bgLibrary) ? raw.bgLibrary : [],
+      voiceClips: Array.isArray(raw.voiceClips) ? raw.voiceClips : [],
       divination: Object.assign({ history: [] }, raw.divination || {}),
       games: Object.assign({}, d.games, raw.games || {}),
       charStatuses: raw.charStatuses && typeof raw.charStatuses === 'object' ? raw.charStatuses : {},
@@ -490,12 +504,22 @@
     if (st.settings.readMax == null) st.settings.readMax = 2.2;
     if (st.settings.readMin > 120) st.settings.readMin = 120;
     if (st.settings.readMax > 120) st.settings.readMax = 120;
+    if (st.settings.readMin < 0.1) st.settings.readMin = 0.1;
     if (st.settings.readMax < st.settings.readMin) st.settings.readMax = st.settings.readMin;
     if (!st.unreadChats || typeof st.unreadChats !== 'object') st.unreadChats = {};
     if (st.profile.momentsCover == null) st.profile.momentsCover = '';
+    if (st.profile.userSignImg == null) st.profile.userSignImg = '';
+    if (st.profile.userBg == null) st.profile.userBg = '';
     if (st.settings.steal == null) st.settings.steal = true;
+    if (st.settings.proactive == null) st.settings.proactive = true;
+    if (st.settings.notify == null) st.settings.notify = false;
+    if (st.settings.voiceClips == null) st.settings.voiceClips = true;
     if (st.settings.chatBg == null) st.settings.chatBg = '';
     if (st.settings.callBg == null) st.settings.callBg = '';
+    if (!Array.isArray(st.cardGroups)) st.cardGroups = [];
+    if (!Array.isArray(st.avatars)) st.avatars = [];
+    if (!Array.isArray(st.bgLibrary)) st.bgLibrary = [];
+    if (!Array.isArray(st.voiceClips)) st.voiceClips = [];
 
     if (!Array.isArray(st.contacts) || !st.contacts.length) {
       st.contacts = [{
@@ -503,7 +527,9 @@
         name: st.profile.char || '沈砚',
         sign: st.profile.charSign || '',
         avatar: st.profile.avatarChar || '',
-        emoji: st.profile.charEmoji || '🌙'
+        emoji: st.profile.charEmoji || '🌙',
+        blocked: false,
+        bg: ''
       }];
       st.activeContact = 'ct_default';
       st.messages.forEach(function (m) { if (!m.charId) m.charId = 'ct_default'; });
@@ -515,8 +541,32 @@
         name: c.name || ('梦角 ' + (i + 1)),
         sign: c.sign || '',
         avatar: c.avatar || '',
-        emoji: c.emoji || '🌙'
+        emoji: c.emoji || '🌙',
+        blocked: !!c.blocked,
+        bg: c.bg || ''
       };
+    });
+
+    // 旧版本把拉黑存在全局：迁移到当前梦角，避免“拉黑一个等于拉黑全部”
+    if (typeof st.blocked === 'boolean') {
+      const cur = st.contacts.find(function (c) { return c.id === st.activeContact; });
+      if (cur && st.blocked) cur.blocked = true;
+      delete st.blocked;
+    }
+
+    // 分组数据兼容：丢掉空名字、补 id
+    st.cardGroups = st.cardGroups.filter(function (g) { return g && typeof g.name === 'string' && g.name.trim(); })
+      .map(function (g) {
+        return {
+          id: g.id || uid('cg'),
+          scene: g.scene && SCENES.some(function (s) { return s.key === g.scene; }) ? g.scene : 'chat',
+          name: g.name.trim()
+        };
+      });
+    const validGroup = {};
+    st.cardGroups.forEach(function (g) { validGroup[g.id] = true; });
+    st.cards.forEach(function (c) {
+      if (c.groupId && !validGroup[c.groupId]) c.groupId = '';
     });
 
     if (!st.activeContact || !st.contacts.some(function (c) { return c.id === st.activeContact; })) {
@@ -564,8 +614,31 @@
     if (patch.sign != null) c.sign = patch.sign;
     if (patch.avatar != null) c.avatar = patch.avatar;
     if (patch.emoji != null) c.emoji = patch.emoji;
+    if (patch.blocked != null) c.blocked = !!patch.blocked;
+    if (patch.bg != null) c.bg = patch.bg;
     syncProfileFromContact(state);
     save();
+  }
+
+  function isBlocked(cid) {
+    const id = cid || state.activeContact;
+    const c = (state.contacts || []).find(function (x) { return x.id === id; });
+    return !!(c && c.blocked);
+  }
+
+  function setBlocked(cid, val) {
+    const id = cid || state.activeContact;
+    const c = (state.contacts || []).find(function (x) { return x.id === id; });
+    if (!c) return;
+    c.blocked = !!val;
+    flushSave();
+    emit('contact', id);
+  }
+
+  function contactBg(cid) {
+    const id = cid || state.activeContact;
+    const c = (state.contacts || []).find(function (x) { return x.id === id; });
+    return (c && c.bg) || '';
   }
 
   function saveContacts() {
@@ -945,6 +1018,62 @@
     return String(n);
   }
 
+  /* ---------------- 系统通知 ---------------- */
+  function canNotify() {
+    return typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  }
+
+  function requestNotify() {
+    if (typeof Notification === 'undefined') {
+      toast('这个浏览器不支持系统通知');
+      return Promise.resolve('unsupported');
+    }
+    if (Notification.permission === 'granted') return Promise.resolve('granted');
+    if (Notification.permission === 'denied') return Promise.resolve('denied');
+    return Notification.requestPermission().then(function (p) {
+      if (p === 'granted') state.settings.notify = true;
+      flushSave();
+      emit('settings');
+      return p;
+    }).catch(function () { return 'denied'; });
+  }
+
+  function notify(title, body, tag) {
+    if (!state.settings.notify) return false;
+    if (document.visibilityState === 'visible') return false;
+    if (!canNotify()) return false;
+    const opts = {
+      body: body || '',
+      tag: tag || ('zmk-' + Date.now()),
+      icon: state.profile.avatarChar || state.profile.avatarUser || '',
+      badge: state.profile.avatarChar || '',
+      silent: false,
+      data: { url: location.href }
+    };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(function (reg) {
+          try { reg.showNotification(title, opts); } catch (e) { /* ignore */ }
+        }).catch(function () { /* ignore */ });
+      } else {
+        new Notification(title, opts);
+      }
+      return true;
+    } catch (e) {
+      try { new Notification(title, opts); return true; } catch (e2) { return false; }
+    }
+  }
+
+  /* ---------------- 字卡分组 ---------------- */
+  function groupsOf(scene) {
+    return (state.cardGroups || []).filter(function (g) { return g.scene === scene; });
+  }
+
+  function groupName(id) {
+    const g = (state.cardGroups || []).find(function (x) { return x.id === id; });
+    return g ? g.name : '未分组';
+  }
+
   /* ---------------- 状态栏时间 ---------------- */
   function tickClock() {
     const el = $('#sbTime');
@@ -966,10 +1095,13 @@
     save: save, flushSave: flushSave, resetAll: resetAll,
     activeContact: activeContact, setActiveContact: setActiveContact, updateActiveContact: updateActiveContact,
     syncProfileFromContact: syncProfileFromContact, saveContacts: saveContacts,
+    isBlocked: isBlocked, setBlocked: setBlocked, contactBg: contactBg,
     on: on, emit: emit,
     sceneName: sceneName, renderVars: renderVars,
     cardPool: cardPool, pickCard: pickCard,
+    groupsOf: groupsOf, groupName: groupName,
     avatar: avatar,
+    notify: notify, requestNotify: requestNotify, canNotify: canNotify,
     fmtClock: fmtClock, fmtListTime: fmtListTime, fmtDivider: fmtDivider, fmtMomentTime: fmtMomentTime,
     toast: toast,
     openModal: openModal, closeModal: closeModal, confirm: confirmDialog, sheet: sheet,

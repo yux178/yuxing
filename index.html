@@ -278,6 +278,8 @@
             <button type="button" data-plus="divination"><span class="plus-ico">🔮</span><span>塔罗占卜</span></button>
             <button type="button" data-plus="letters"><span class="plus-ico">💌</span><span>信箱</span></button>
             <button type="button" data-plus="game"><span class="plus-ico">🎮</span><span>五子棋</span></button>
+            <button type="button" data-plus="image"><span class="plus-ico">🏞️</span><span>图片</span></button>
+            <button type="button" data-plus="checkin"><span class="plus-ico">📍</span><span>查岗</span></button>
             <button type="button" data-plus="sticker"><span class="plus-ico">🖼️</span><span>表情包</span></button>
             <button type="button" data-plus="pat"><span class="plus-ico">👋</span><span>拍一拍</span></button>
             <button type="button" data-plus="cards"><span class="plus-ico">🗂️</span><span>字卡库</span></button>
@@ -341,6 +343,10 @@
             </div>
             <textarea id="newCardText" placeholder="写一句 TA 会说的话…&#10;可以用 {{char}} 代表 TA，{{user}} 代表你。"></textarea>
             <input class="card-status-input" id="newCardStatus" maxlength="30" placeholder="梦角状态（可选）：比如 正在忙 / 在想你" />
+            <div class="card-group-row">
+              <select class="card-group-select" id="newCardGroup"></select>
+              <button class="ghost-btn small" type="button" data-action="new-card-group">＋ 新建分组</button>
+            </div>
             <div class="card-editor-foot">
               <span class="hint">一张字卡 = 一条回复</span>
               <button class="primary-btn" type="button" id="addCardBtn">添加</button>
@@ -382,18 +388,60 @@
                 <label>你的签名<input id="inpUserSign" maxlength="40" /></label>
               </div>
             </div>
+            <div class="settings-card">
+              <div class="appearance-row">
+                <span><b>你的签名图片</b><small id="userSignHint">未上传 · TA 偶尔会引用</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="user-sign">上传</button>
+                  <button class="ghost-btn small" type="button" data-action="user-sign-reset">清除</button>
+                </div>
+              </div>
+              <div class="sign-preview" id="userSignPreview" hidden></div>
+            </div>
+          </div>
+
+          <div class="settings-group" id="charManager">
+            <div class="group-title">
+              <span>梦角管理</span>
+              <button class="text-btn small" type="button" data-action="add-contact">＋ 新增梦角</button>
+            </div>
+            <div class="settings-card">
+              <div class="char-manager-list" id="charManagerList"></div>
+              <p class="settings-note">点一下切换当前梦角。切换后聊天、通话、朋友圈都会用 TA。删除会一并清掉与 TA 的聊天记录。</p>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="group-title">头像库</div>
+            <div class="settings-card">
+              <div class="appearance-row">
+                <span><b>我的头像</b><small>上传多张，点选一张使用</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="avatar-add" data-who="user">上传头像</button>
+                </div>
+              </div>
+              <div class="avatar-library" id="userAvatarLibrary"></div>
+              <div class="appearance-row">
+                <span><b>梦角头像</b><small>为当前梦角选择头像</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="avatar-add" data-who="char">上传头像</button>
+                </div>
+              </div>
+              <div class="avatar-library" id="charAvatarLibrary"></div>
+              <p class="settings-note">所有头像都会压缩后保存在本地，不会上传。</p>
+            </div>
           </div>
 
           <div class="settings-group">
             <div class="group-title">回复节奏</div>
             <div class="settings-card">
               <div class="range-row">
-                <div class="range-head"><span>回复速度 · 最短等待</span><output id="outReadMin">0.8 秒</output></div>
-                <input type="range" id="rngReadMin" min="0" max="120" step="0.5" />
+                <div class="range-head"><span>回复速度 · 最短等待</span><small class="unit">秒</small></div>
+                <input type="number" class="num-input" id="inpReadMin" min="0.5" max="120" step="0.5" inputmode="decimal" />
               </div>
               <div class="range-row">
-                <div class="range-head"><span>回复速度 · 最长等待</span><output id="outReadMax">2.2 秒</output></div>
-                <input type="range" id="rngReadMax" min="0" max="120" step="0.5" />
+                <div class="range-head"><span>回复速度 · 最长等待</span><small class="unit">秒</small></div>
+                <input type="number" class="num-input" id="inpReadMax" min="0.5" max="120" step="0.5" inputmode="decimal" />
               </div>
               <div class="range-row">
                 <div class="range-head"><span>连发消息概率</span><output id="outMulti">25%</output></div>
@@ -431,6 +479,46 @@
                 <span><b>偷藏你说的话</b><small>TA 偶尔会把你的句子收进字卡库</small></span>
                 <input type="checkbox" class="switch" id="swSteal" />
               </label>
+              <label class="switch-row">
+                <span><b>梦角主动发字卡</b><small>隔一段时间，TA 会自己挑一句发来</small></span>
+                <input type="checkbox" class="switch" id="swProactive" />
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="group-title">通话语音</div>
+            <div class="settings-card">
+              <label class="switch-row">
+                <span><b>用上传的音频朗读字卡</b><small>优先播放你的音频片段，没有时用系统语音</small></span>
+                <input type="checkbox" class="switch" id="swVoiceClips" />
+              </label>
+              <div class="appearance-row">
+                <span><b>我的语音片段</b><small id="voiceClipHint">0 段 · 最多 8 段</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="voice-clip-add">上传音频</button>
+                  <button class="ghost-btn small" type="button" data-action="voice-clip-manage">管理</button>
+                </div>
+              </div>
+              <p class="settings-note">上传你录的短音频。通话时 TA 会随机播放这些片段，像在用你的声音念字卡。</p>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="group-title">消息通知</div>
+            <div class="settings-card">
+              <label class="switch-row">
+                <span><b>离开页面时弹系统通知</b><small>梦角主动发消息时，会弹出横幅</small></span>
+                <input type="checkbox" class="switch" id="swNotify" />
+              </label>
+              <div class="appearance-row">
+                <span><b>通知权限</b><small id="notifyHint">未授权</small></span>
+                <div class="appearance-actions">
+                  <button class="ghost-btn small" type="button" data-action="notify-request">请求权限</button>
+                  <button class="ghost-btn small" type="button" data-action="notify-test">5 秒后测试</button>
+                </div>
+              </div>
+              <p class="settings-note">手机浏览器需要允许通知，并把这个页面添加到主屏幕，效果最好。</p>
             </div>
           </div>
 
@@ -956,6 +1044,10 @@
 </div>
 
 <input type="file" id="hiddenFile" hidden />
+<input type="file" id="chatImageFile" accept="image/*" multiple hidden />
+<input type="file" id="checkPhotoFile" accept="image/*" capture="camera" hidden />
+<input type="file" id="voiceClipFile" accept="audio/*" multiple hidden />
+<input type="file" id="userSignFile" accept="image/*" hidden />
 <input type="file" id="importFile" accept="application/json,.json" hidden />
 <input type="file" id="readingFile" accept=".txt,.md,text/plain,text/markdown" multiple hidden />
 <input type="file" id="stickerFile" accept="image/*" hidden />

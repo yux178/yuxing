@@ -1007,13 +1007,15 @@
   function parseMusicLine(raw) {
     const line = String(raw || '').trim();
     if (!line) return null;
-    if (/163cn\.tv|y\.music\.163\.com\/m\/song/i.test(line) && !/[?&#]id=\d+/.test(line) && !/song\/\d+/.test(line)) {
-      return { error: '网易云短链接需要展开：请在浏览器打开后复制带 song?id= 的链接。' };
+    if (/163cn\.tv|y\.music\.163\.com\/m\//i.test(line) && !/[?&#]id=\d+/.test(line)) {
+      return { error: '网易云短链接需要展开：请在浏览器打开后复制带 id= 的完整链接。' };
     }
     let id = '';
     let kind = 'song';
     const songId = line.match(/song\?id=(\d+)/i) || line.match(/song\/(\d+)/i) || line.match(/[?&#]id=(\d+)/i);
-    const plId = line.match(/playlist\?id=(\d+)/i) || line.match(/playlist\/(\d+)/i);
+    const plId = line.match(/playlist[^\d]{0,40}(\d{5,})/i) ||
+      line.match(/playlist\/(\d+)/i) ||
+      (/playlist|歌单/i.test(line) ? line.match(/(\d{5,})/) : null);
     const albumId = line.match(/album\?id=(\d+)/i);
     if (plId) { id = plId[1]; kind = 'playlist'; }
     else if (songId) { id = songId[1]; kind = 'song'; }

@@ -71,6 +71,7 @@
               }
               if (Z.chat) { Z.chat.renderList(); Z.chat.render(); }
               Z.toast('已保存联系人');
+              Z.emit('contact', target.id);
             } else {
               const ct = {
                 id: Z.uid('ct'), name: name, sign: sign,
@@ -82,6 +83,7 @@
               if (Z.refreshProfile) Z.refreshProfile();
               if (Z.chat) { Z.chat.renderList(); Z.chat.render(); }
               Z.toast('已添加 ' + name);
+              Z.emit('contact', ct.id);
               Z.go('chat');
             }
           }
@@ -170,6 +172,7 @@
         Z.save();
         if (Z.refreshProfile) Z.refreshProfile();
         if (Z.chat) { Z.chat.renderList(); Z.chat.render(); }
+        Z.emit('contact', S().activeContact);
         Z.toast('已删除');
       }
     });

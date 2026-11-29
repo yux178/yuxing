@@ -79,6 +79,7 @@
         '<div class="moment-name">' + esc(nameOf(m.author)) +
         (isMe ? '' : '<span class="role-tag">梦角</span>') + '</div>' +
         (m.text ? '<div class="moment-text">' + esc(m.text) + '</div>' : '') +
+        (m.sign ? '<div class="moment-sign"><img src="' + esc(m.sign) + '" alt="签名" data-img="' + esc(m.sign) + '" loading="lazy"><span>你的签名，我收好了。</span></div>' : '') +
         (imgs.length ? '<div class="moment-imgs' + (imgs.length === 1 ? ' one' : '') + '">' +
           imgs.slice(0, 9).map(function (src) {
             return '<img src="' + esc(src) + '" alt="" data-img="' + esc(src) + '" loading="lazy">';
@@ -313,10 +314,12 @@
       author: 'char',
       text: text,
       images: [],
+      sign: '',
       ts: Date.now(),
       likes: [],
       comments: []
     };
+    if (S().profile.userSignImg && Math.random() < 0.4) m.sign = S().profile.userSignImg;
     S().moments.push(m);
     if (!isMomentsVisible()) S().unreadMoments = (S().unreadMoments || 0) + 1;
     Z.save();
@@ -333,7 +336,8 @@
     lineTimer: null,
     muted: false,
     minimized: false,
-    token: 0
+    token: 0,
+    audio: null
   };
 
   function applyCallBg() {
@@ -395,8 +399,7 @@
     if (el) el.textContent = Z.fmtClock(ms);
   }
 
-  function speak(text) {
-    if (!S().settings.voice || call.muted) return;
+  function tts(text) {
     if (!('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
@@ -409,6 +412,26 @@
       if (zh) u.voice = zh;
       window.speechSynthesis.speak(u);
     } catch (e) { /* ignore */ }
+  }
+
+  function speak(text) {
+    if (!S().settings.voice || call.muted) return;
+    // 优先播放用户上传的语音片段（随机一条），没有片段时再退回系统朗读
+    const clips = S().voiceClips || [];
+    if (S().settings.voiceClips && clips.length) {
+      const clip = Z.pick(clips);
+      try {
+        if (!call.audio) call.audio = new Audio();
+        call.audio.pause();
+        call.audio.src = clip.data;
+        call.audio.currentTime = 0;
+        call.audio.volume = 0.95;
+        const p = call.audio.play();
+        if (p && p.catch) p.catch(function () { tts(text); });
+        return;
+      } catch (e) { /* fallthrough */ }
+    }
+    tts(text);
   }
 
   function addCallLine(who, text) {
@@ -437,8 +460,8 @@
 
   function start() {
     if (call.active) return;
-    if (S().blocked) { Z.toast('先把 TA 从黑名单里放出来吧'); return; }
     if (Z.chat && Z.chat.hidePanels) Z.chat.hidePanels();
+    if (Z.isBlocked && Z.isBlocked()) { Z.toast('先把 TA 从黑名单里放出来吧'); return; }
 
     call.active = true;
     call.connected = false;

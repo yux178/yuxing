@@ -25,6 +25,10 @@
     return S().activeContact || (S().contacts[0] && S().contacts[0].id) || 'ct_default';
   }
 
+  function blocked(cid) {
+    return Z.isBlocked(cid || CID());
+  }
+
   function activeContact() {
     return (S().contacts || []).find(function (c) { return c.id === CID(); }) || null;
   }
@@ -71,6 +75,8 @@
     if (m.type === 'redpacket') return '[红包] ' + (m.meta && m.meta.note ? m.meta.note : '恭喜发财，大吉大利');
     if (m.type === 'call') return '[通话] ' + (m.text || '');
     if (m.type === 'sticker') return '[表情包]';
+    if (m.type === 'image') return '[图片]' + (m.text ? ' ' + m.text : '');
+    if (m.type === 'sign') return '[签名]';
     if (m.type === 'system') return '';
     return (m.text || '').replace(/\s+/g, ' ');
   }
@@ -97,7 +103,7 @@
         contactAvatar(c, '') +
         '<span class="chat-main">' +
         '<span class="chat-name-row"><b>' + esc(c.name) + '</b>' +
-        (S().blocked && active ? '<span class="card-tag">已拉黑</span>' : '') +
+        (Z.isBlocked(c.id) ? '<span class="card-tag">已拉黑</span>' : '') +
         '</span>' +
         '<span class="chat-preview">' + esc(preview || '还没有聊过天，去说第一句话吧。') + '</span>' +
         '</span>' +
@@ -118,7 +124,7 @@
     if (nameEl) nameEl.textContent = (c && c.name) || S().profile.char;
     const sub = $('#chatSub');
     if (sub) {
-      if (S().blocked) sub.innerHTML = '已拉黑';
+      if (blocked()) sub.innerHTML = '已拉黑';
       else {
         const st = c && S().charStatuses && S().charStatuses[c.id];
         if (st && st.text) sub.innerHTML = '<i class="online-dot"></i>' + esc(st.text);
@@ -171,6 +177,21 @@
         ? '<img src="' + esc(st.data) + '" alt="表情包" draggable="false">'
         : '<span class="sticker-emoji">' + esc(st.data || '🌙') + '</span>') + '</div>';
     }
+    if (m.type === 'image') {
+      const imgs = m.images && m.images.length ? m.images : (m.image ? [m.image] : []);
+      if (!imgs.length) return '<div class="bubble ' + (m.from === 'me' ? 'me' : 'char') + '"><span class="bubble-text">[图片]</span></div>';
+      return '<div class="img-bubble-wrap ' + (m.from === 'me' ? 'mine' : '') + '">' +
+        '<div class="img-bubble' + (imgs.length > 1 ? ' multi' : '') + '">' +
+        imgs.slice(0, 9).map(function (src) {
+          return '<img src="' + esc(src) + '" alt="" data-img="' + esc(src) + '" draggable="false">';
+        }).join('') + '</div>' +
+        (m.text ? '<div class="img-caption">' + esc(m.text) + '</div>' : '') + '</div>';
+    }
+    if (m.type === 'sign') {
+      return '<div class="sign-bubble' + (m.from === 'me' ? ' mine' : '') + '">' +
+        '<img src="' + esc(m.signImg || S().profile.userSignImg) + '" alt="签名" data-img="' + esc(m.signImg || S().profile.userSignImg) + '">' +
+        '<small>' + esc(m.text || '你的签名，我收好了。') + '</small></div>';
+    }
     return '<div class="bubble ' + (m.from === 'me' ? 'me' : 'char') + '">' + quoteHTML(m.quote) +
       '<span class="bubble-text">' + esc(m.text).replace(/\n/g, '<br>') + '</span></div>';
   }
@@ -210,7 +231,7 @@
     });
     list.innerHTML = html;
     const hint = $('#chatEmptyHint');
-    if (hint) hint.hidden = msgs.length > 0 || S().blocked;
+    if (hint) hint.hidden = msgs.length > 0 || blocked();
     Z.scrollToBottom($('#chatScroll'));
   }
 
@@ -269,6 +290,8 @@
   /* ---------------- 引用条 ---------------- */
   function quoteLabel(m) {
     if (m.type === 'sticker') return '[表情包]';
+    if (m.type === 'image') return '[图片]' + (m.text ? ' ' + m.text : '');
+    if (m.type === 'sign') return '[签名]';
     if (m.type === 'redpacket') return '[红包] ' + (m.meta && m.meta.note ? m.meta.note : '');
     if (m.type === 'call') return '[通话]';
     return (m.text || '[消息]').slice(0, 60);
@@ -318,12 +341,12 @@
 
   function sendMessage(text) {
     if (!text) return;
-    if (S().blocked) {
+    const cid = CID();
+    if (blocked(cid)) {
       addMessage({ from: 'system', type: 'system', text: '你已将 ' + S().profile.char + ' 拉黑，先解除拉黑才能发送消息。' });
       Z.toast('你已拉黑对方，消息没有发出去');
       return;
     }
-    const cid = CID();
     const q = quoting;
     const m = addMessage({ from: 'me', type: 'text', text: text, quote: q || undefined, charId: cid });
     cancelQuote();
@@ -350,7 +373,7 @@
   async function triggerReply(options) {
     const o = options || {};
     const cid = o.cid || CID();
-    if (S().blocked) return;
+    if (blocked(cid)) return;
     const contact = contactById(cid) || activeContact();
     if (!contact) return;
 
@@ -359,7 +382,7 @@
     const token = replyTokens[cid];
 
     await Z.sleep(Z.rand(Number(st.readMin), Number(st.readMax)) * 1000);
-    if (token !== replyTokens[cid] || S().blocked) return;
+    if (token !== replyTokens[cid] || blocked(cid)) return;
 
     const multiChance = Number(st.multi) || 0;
     const count = Math.random() * 100 < multiChance ? Z.randInt(2, 3) : 1;
@@ -373,11 +396,11 @@
       if (st.typing && cid === CID() && isChatVisible()) {
         showTyping(true);
         await Z.sleep(typeMs);
-        if (token !== replyTokens[cid] || S().blocked) { showTyping(false); return; }
+        if (token !== replyTokens[cid] || blocked(cid)) { showTyping(false); return; }
         showTyping(false);
       } else {
         await Z.sleep(260);
-        if (token !== replyTokens[cid] || S().blocked) return;
+        if (token !== replyTokens[cid] || blocked(cid)) return;
       }
 
       addMessage({
@@ -388,22 +411,37 @@
 
       if (i < count - 1) {
         await Z.sleep(Z.rand(Number(st.gapMin), Number(st.gapMax)) * 1000);
-        if (token !== replyTokens[cid] || S().blocked) return;
+        if (token !== replyTokens[cid] || blocked(cid)) return;
       }
     }
 
     // 偶尔用收藏的表情包回你
     if (S().stickers.length && Math.random() < 0.14) {
       await Z.sleep(Z.rand(700, 1500));
-      if (token !== replyTokens[cid] || S().blocked) return;
+      if (token !== replyTokens[cid] || blocked(cid)) return;
       const stk = Z.pick(S().stickers);
       addMessage({ from: 'char', type: 'sticker', sticker: stk, charId: cid });
     }
+
+    // 偶尔翻出你的签名图
+    if (S().profile.userSignImg && Math.random() < 0.12) {
+      await Z.sleep(Z.rand(900, 1700));
+      if (token !== replyTokens[cid] || blocked(cid)) return;
+      addMessage({
+        from: 'char', type: 'sign', charId: cid,
+        signImg: S().profile.userSignImg,
+        text: Z.pick(['你的签名，我收好了。', '每次看到这个都想笑。', '这个字，像你。', '把它放在最显眼的地方。'])
+      });
+    }
+
+    if (!isChatVisible() || cid !== CID()) {
+      Z.notify((contact.name || S().profile.char) + ' 发来消息', 'TA 从字卡里挑了一句话给你。', 'zmk-reply-' + cid);
+    }
   }
 
-  async function proactive() {
-    if (S().blocked) { Z.toast('先解除拉黑吧'); return; }
+  async function proactive(silent) {
     const cid = CID();
+    if (blocked(cid)) { Z.toast('先解除拉黑吧'); return; }
     const contact = activeContact();
     if (!contact) return;
     const st = S().settings;
@@ -419,7 +457,34 @@
       showTyping(false);
     }
     addMessage({ from: 'char', type: 'text', text: text, charId: cid, cardStatus: card.status || '' });
-    Z.toast('TA 主动发来一条消息');
+    if (!silent) Z.toast('TA 主动发来一条消息');
+    Z.notify((contact.name || S().profile.char) + ' 主动找你', text.slice(0, 80), 'zmk-pro-' + cid);
+    scheduleProactive();
+  }
+
+  /* 梦角主动发字卡：空闲一段时间后，自己挑一句发过来 */
+  let proactiveTimer = null;
+  function scheduleProactive() {
+    clearTimeout(proactiveTimer);
+    if (!S().settings.proactive) return;
+    if (!S().contacts || !S().contacts.length) return;
+    const delay = Z.rand(75, 260) * 1000;
+    proactiveTimer = setTimeout(function () {
+      if (!S().settings.proactive) return;
+      if (document.visibilityState === 'hidden') {
+        const cid = CID();
+        if (blocked(cid)) return;
+        const contact = activeContact();
+        if (!contact) return;
+        const card = Z.pickCard('chat');
+        const text = Z.renderVars(card.text, { char: contact.name });
+        addMessage({ from: 'char', type: 'text', text: text, charId: cid, cardStatus: card.status || '' });
+        Z.notify((contact.name || S().profile.char) + ' 主动找你', text.slice(0, 80), 'zmk-pro-' + cid);
+      } else {
+        proactive(true);
+      }
+      scheduleProactive();
+    }, delay);
   }
 
   function cancelReplies() {
@@ -491,7 +556,7 @@
   }
 
   async function charRedPacket() {
-    if (S().blocked) { Z.toast('先解除拉黑吧'); return; }
+    if (blocked()) { Z.toast('先解除拉黑吧'); return; }
     const amount = Z.pick([5.2, 8.8, 13.14, 20, 52, 66.6]);
     const notes = ['请你自己买杯热的。', '收好，别省着。', '路上下雪了，打车回家。', '一点心意，不许拒绝。', '下次见面再给你。'];
     addMessage({
@@ -560,27 +625,28 @@
 
   /* ---------------- 拉黑 / 清空 ---------------- */
   function toggleBlock() {
-    if (S().blocked) {
-      S().blocked = false;
-      Z.save();
+    const cid = CID();
+    const c = contactById(cid);
+    const name = (c && c.name) || S().profile.char;
+    if (blocked(cid)) {
+      Z.setBlocked(cid, false);
       updateHeader();
       renderChatList();
-      addMessage({ from: 'system', type: 'system', text: '你已解除对 ' + S().profile.char + ' 的拉黑' });
+      addMessage({ from: 'system', type: 'system', text: '你已解除对 ' + name + ' 的拉黑' });
       Z.toast('已解除拉黑');
     } else {
       Z.confirm({
-        title: '拉黑 ' + S().profile.char + '？',
-        text: '拉黑后 TA 不会再回复你，聊天记录会保留。可以随时解除。',
+        title: '拉黑 ' + name + '？',
+        text: '拉黑后 ' + name + ' 不会再回复你，其它梦角不受影响，聊天记录会保留。',
         yes: '拉黑',
         onYes: function () {
           showTyping(false);
           cancelReplies();
-          S().blocked = true;
-          Z.save();
+          Z.setBlocked(cid, true);
           updateHeader();
           renderChatList();
-          addMessage({ from: 'system', type: 'system', text: '你已将 ' + S().profile.char + ' 拉黑' });
-          Z.toast('已拉黑');
+          addMessage({ from: 'system', type: 'system', text: '你已将 ' + name + ' 拉黑' });
+          Z.toast('已拉黑 ' + name);
         }
       });
     }
@@ -612,9 +678,12 @@
       { label: '拍一拍 ' + S().profile.char, sub: '轻轻碰一下 TA', onClick: function () { patFromMe(); } },
       { label: '让 TA 拍一拍我', sub: '抽一张拍一拍字卡', onClick: charPat },
       { label: '让 TA 主动找我', sub: '抽一张字卡', onClick: proactive },
+      { label: '让 TA 查岗', sub: '拒绝 / 文字报备 / 拍照报备', onClick: startSpotCheck },
+      { label: '发一张图片', sub: '从相册选择', onClick: chooseChatImage },
       { label: '让 TA 发个红包', onClick: charRedPacket },
       { label: '编辑字卡库', sub: S().cards.length + ' 张', onClick: function () { Z.go('cards'); } },
-      { label: S().blocked ? '解除拉黑' : '拉黑 TA', danger: !S().blocked, onClick: toggleBlock },
+      { label: '梦角管理', sub: '切换 / 新增 / 删除', onClick: function () { Z.go('settings'); setTimeout(function () { const el = $('#charManager'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 320); } },
+      { label: blocked() ? '解除拉黑' : '拉黑 TA', danger: !blocked(), onClick: toggleBlock },
       { label: '清空聊天记录', danger: true, onClick: clearChat }
     ]);
   }
@@ -631,7 +700,7 @@
   }
 
   function patFromMe() {
-    if (S().blocked) { Z.toast('先解除拉黑吧'); return; }
+    if (blocked()) { Z.toast('先解除拉黑吧'); return; }
     const card = Z.pickCard('pat');
     const text = Z.renderVars(card.text, { char: S().profile.char });
     let suffix = text || '';
@@ -643,7 +712,7 @@
       replyTokens[cid] = (replyTokens[cid] || 0) + 1;
       const token = replyTokens[cid];
       setTimeout(function () {
-        if (token !== replyTokens[cid] || S().blocked) return;
+        if (token !== replyTokens[cid] || blocked(cid)) return;
         const c = Z.pickCard('pat');
         let s = Z.renderVars(c.text);
         if (s && s[0] !== '的' && s[0] !== '，' && s[0] !== ',') s = '，' + s;
@@ -653,12 +722,163 @@
   }
 
   function charPat() {
-    if (S().blocked) { Z.toast('先解除拉黑吧'); return; }
+    if (blocked()) { Z.toast('先解除拉黑吧'); return; }
     const c = Z.pickCard('pat');
     let s = Z.renderVars(c.text);
     if (s && s[0] !== '的' && s[0] !== '，' && s[0] !== ',') s = '，' + s;
     patSystem(false, s);
   }
+
+  /* ---------------- 发图片 / 查岗 ---------------- */
+  function chooseChatImage() {
+    const input = $('#chatImageFile');
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  function bindChatImageInput() {
+    const input = $('#chatImageFile');
+    if (!input) return;
+    input.addEventListener('change', async function () {
+      const files = Array.from(input.files || []);
+      input.value = '';
+      if (!files.length) return;
+      if (blocked()) { Z.toast('先解除拉黑才能发送'); return; }
+      const cid = CID();
+      let sent = 0;
+      for (let i = 0; i < files.length && i < 9; i++) {
+        try {
+          const data = await Z.compressImage(files[i], 1080, 0.78);
+          addMessage({ from: 'me', type: 'image', images: [data], charId: cid });
+          sent++;
+        } catch (e) { /* skip */ }
+      }
+      if (!sent) { Z.toast('图片没能读取，换一张试试'); return; }
+      hidePanels();
+      triggerReply({ cid: cid, myText: '[图片]' });
+    });
+  }
+
+  let lastSpotAt = 0;
+
+  function charReplySoon(cid, delayMin, delayMax) {
+    replyTokens[cid] = (replyTokens[cid] || 0) + 1;
+    const token = replyTokens[cid];
+    setTimeout(function () {
+      if (token !== replyTokens[cid] || blocked(cid)) return;
+      const contact = contactById(cid);
+      const card = Z.pickCard('chat');
+      addMessage({
+        from: 'char', type: 'text', charId: cid,
+        text: Z.renderVars(card.text, { char: contact ? contact.name : S().profile.char }),
+        cardStatus: card.status || ''
+      });
+    }, Z.rand(delayMin || 1200, delayMax || 2800));
+  }
+
+  function startSpotCheck() {
+    if (blocked()) { Z.toast('先解除拉黑吧'); return; }
+    if (Date.now() - lastSpotAt < 8000) { Z.toast('刚查过岗啦'); return; }
+    lastSpotAt = Date.now();
+    const cid = CID();
+    const c = contactById(cid);
+    const name = (c && c.name) || S().profile.char;
+    addMessage({ from: 'system', type: 'system', text: name + ' 发起了查岗', charId: cid });
+    const modal = Z.openModal({
+      title: null,
+      width: 340,
+      body:
+        '<div class="checkin-card">' +
+        '<div class="checkin-avatar">' + contactAvatar(c, 'avatar-lg') + '<span class="checkin-ping">!</span></div>' +
+        '<b class="checkin-title">' + esc(name) + ' 在查岗</b>' +
+        '<p class="checkin-text">' + esc(Z.pick([
+          '现在在哪？和谁在一起？拍张照给我看看。',
+          '突然想确认一下你在做什么。别嫌我烦。',
+          '这么久没回我，是不是在忙？报备一下。',
+          '今天有没有好好吃饭？拍给我看。'
+        ])) + '</p>' +
+        '<div class="checkin-actions">' +
+        '<button class="ghost-btn" type="button" data-check="refuse">拒绝</button>' +
+        '<button class="ghost-btn" type="button" data-check="text">文字报备</button>' +
+        '<button class="primary-btn" type="button" data-check="photo">拍照报备</button>' +
+        '</div>' +
+        '<p class="checkin-tip">报备内容会出现在聊天记录里。</p>' +
+        '</div>',
+      onOpen: function (card, close) {
+        const acts = $$('[data-check]', card);
+        acts.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const kind = btn.dataset.check;
+            close();
+            if (kind === 'refuse') {
+              addMessage({ from: 'me', type: 'text', text: '不想报备。', charId: cid, meta: { checkin: 'refuse' } });
+              addMessage({ from: 'system', type: 'system', text: '你拒绝了 ' + name + ' 的查岗', charId: cid });
+              charReplySoon(cid, 1500, 3000);
+              Z.toast('你拒绝了这次查岗');
+            } else if (kind === 'text') {
+              textReport(cid, name);
+            } else if (kind === 'photo') {
+              photoReport(cid, name);
+            }
+          });
+        });
+      }
+    });
+    return modal;
+  }
+
+  function textReport(cid, name) {
+    Z.openModal({
+      title: '文字报备',
+      body:
+        '<div class="field"><label>告诉 ' + esc(name) + ' 你在哪、在做什么</label>' +
+        '<textarea id="checkText" maxlength="200" placeholder="在图书馆，刚写完作业。一个人。" data-autofocus></textarea></div>',
+      actions: [
+        { label: '取消', kind: 'ghost' },
+        {
+          label: '发送报备', kind: 'primary',
+          onClick: function (card) {
+            const text = ($('#checkText', card).value || '').trim();
+            if (!text) { Z.toast('写一句再发吧'); return false; }
+            addMessage({ from: 'me', type: 'text', text: text, charId: cid, meta: { checkin: 'text' } });
+            addMessage({ from: 'system', type: 'system', text: '文字报备 · 已发送', charId: cid });
+            charReplySoon(cid, 1500, 3200);
+          }
+        }
+      ]
+    });
+  }
+
+  function photoReport(cid, name) {
+    const input = $('#checkPhotoFile');
+    if (!input) { Z.toast('这个设备不支持拍照'); return; }
+    input.value = '';
+    input.dataset.cid = cid;
+    input.dataset.name = name || '';
+    input.click();
+  }
+
+  function bindCheckPhoto() {
+    const input = $('#checkPhotoFile');
+    if (!input) return;
+    input.addEventListener('change', async function () {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      const cid = input.dataset.cid || CID();
+      try {
+        const data = await Z.compressImage(file, 1080, 0.78);
+        addMessage({ from: 'me', type: 'image', images: [data], text: '查岗报备 · 照片', charId: cid, meta: { checkin: 'photo' } });
+        addMessage({ from: 'system', type: 'system', text: '拍照报备 · 已发送', charId: cid });
+        charReplySoon(cid, 1600, 3400);
+        Z.toast('照片已发过去');
+      } catch (e) {
+        Z.toast('照片读取失败，换一张试试');
+      }
+    });
+  }
+
 
   /* ---------------- 引用 / 撤回 / 收藏 ---------------- */
   function findMessage(id) {
@@ -677,6 +897,13 @@
     }
     if (m.type === 'sticker' && m.sticker && m.sticker.type === 'image') {
       items.push({ label: '收藏这个表情包', onClick: function () { favoriteSticker(m.sticker); } });
+    }
+    if (m.type === 'image' && m.images && m.images.length) {
+      items.push({ label: '查看大图', onClick: function () { Z.lightbox(m.images[0]); } });
+      items.push({ label: '收藏为表情包', onClick: function () { favoriteSticker({ type: 'image', data: m.images[0] }); } });
+    }
+    if (m.type === 'sign' && m.signImg) {
+      items.push({ label: '查看签名大图', onClick: function () { Z.lightbox(m.signImg); } });
     }
     if (m.type === 'text' && m.text) {
       items.push({
@@ -717,6 +944,8 @@
     m.text = '';
     m.quote = null;
     m.sticker = null;
+    m.images = null;
+    m.signImg = null;
     Z.save();
     renderMessages();
     renderChatList();
@@ -747,7 +976,7 @@
 
   function sendSticker(st) {
     if (!st) return;
-    if (S().blocked) { Z.toast('先解除拉黑才能发送'); return; }
+    if (blocked()) { Z.toast('先解除拉黑才能发送'); return; }
     hidePanels();
     addMessage({ from: 'me', type: 'sticker', sticker: { type: st.type || 'image', data: st.data, name: st.name || '' } });
     // 六成概率回一句
@@ -756,7 +985,7 @@
       replyTokens[cid] = (replyTokens[cid] || 0) + 1;
       const token = replyTokens[cid];
       setTimeout(function () {
-        if (token !== replyTokens[cid] || S().blocked) return;
+        if (token !== replyTokens[cid] || blocked(cid)) return;
         const contact = contactById(cid);
         const card = Z.pickCard('chat');
         addMessage({ from: 'char', type: 'text', text: Z.renderVars(card.text, { char: contact ? contact.name : S().profile.char }), charId: cid });
@@ -809,19 +1038,25 @@
     stickerInputBound = true;
     const input = $('#stickerFile');
     if (!input) return;
-    input.addEventListener('change', function () {
-      const file = input.files && input.files[0];
+    input.addEventListener('change', async function () {
+      const files = Array.from(input.files || []);
       input.value = '';
-      if (!file) return;
-      Z.compressImage(file, 360, 0.9).then(function (data) {
-        const st = { id: Z.uid('st'), type: 'image', data: data, name: file.name || '' };
-        S().stickers.push(st);
-        Z.save();
-        Z.toast('已添加表情包');
-        sendSticker(st);
-      }).catch(function () {
-        Z.toast('这张图片没能读取，换一张试试');
-      });
+      if (!files.length) return;
+      const room = Math.max(0, 30 - (S().stickers || []).length);
+      if (!room) { Z.toast('表情包最多收藏 30 个，先删掉一些吧'); return; }
+      let added = 0;
+      for (let i = 0; i < files.length && added < room; i++) {
+        try {
+          const data = await Z.compressImage(files[i], 360, 0.9);
+          S().stickers.push({ id: Z.uid('st'), type: 'image', data: data, name: files[i].name || '' });
+          added++;
+        } catch (e) { /* skip */ }
+      }
+      Z.save();
+      emojiTab = 'sticker';
+      paintEmojiPanel();
+      if (added) Z.toast('已添加 ' + added + ' 个表情包' + (files.length > added ? '（最多 30 个）' : ''));
+      else Z.toast('这些图片没能读取');
     });
   }
 
@@ -851,7 +1086,7 @@
         '<div style="display:flex;justify-content:center;gap:26px;margin-top:18px;padding-top:14px;border-top:.5px solid #f0f0f0">' +
         '<div><div style="font-size:16px;font-weight:500">' + cards + '</div><div style="font-size:9.5px;color:#aaa;margin-top:2px">聊天字卡</div></div>' +
         '<div><div style="font-size:16px;font-weight:500">' + total + '</div><div style="font-size:9.5px;color:#aaa;margin-top:2px">说过的话</div></div>' +
-        '<div><div style="font-size:16px;font-weight:500">' + (S().blocked ? '拉黑' : '在线') + '</div><div style="font-size:9.5px;color:#aaa;margin-top:2px">状态</div></div>' +
+        '<div><div style="font-size:16px;font-weight:500">' + (blocked() ? '拉黑' : '在线') + '</div><div style="font-size:9.5px;color:#aaa;margin-top:2px">状态</div></div>' +
         '</div></div>',
       actions: [
         { label: '编辑联系人', kind: 'ghost', onClick: function () { if (Z.contacts) Z.contacts.edit(cid); } },
@@ -940,6 +1175,8 @@
     const messageList = $('#messageList');
     if (messageList) {
       messageList.addEventListener('click', function (e) {
+        const img = e.target.closest('[data-img]');
+        if (img) { Z.lightbox(img.dataset.img); return; }
         const av = e.target.closest('.msg .avatar');
         if (av) {
           const msg = av.closest('.msg');
@@ -1040,6 +1277,8 @@
         else if (kind === 'letters') Z.go('letters');
         else if (kind === 'game') Z.go('game');
         else if (kind === 'sticker') { emojiTab = 'sticker'; toggleEmoji(); }
+        else if (kind === 'image') chooseChatImage();
+        else if (kind === 'checkin') startSpotCheck();
         else if (kind === 'pat') patFromMe();
         else if (kind === 'cards') Z.go('cards');
         return;
@@ -1083,11 +1322,17 @@
     reply: triggerReply,
     pat: patFromMe,
     steal: stealToCards,
+    spotCheck: startSpotCheck,
+    sendImage: chooseChatImage,
+    proactive: proactive,
     markRead: function () { setUnread(CID(), 0); renderChatList(); }
   };
 
   bind();
+  bindChatImageInput();
+  bindCheckPhoto();
   updateHeader();
   renderChatList();
   renderMessages();
+  scheduleProactive();
 })();
