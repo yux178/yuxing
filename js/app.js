@@ -151,9 +151,9 @@
     const coverName = $('#coverName');
     if (coverName) coverName.textContent = p.user;
     const chatTitle = $('#chatTitle');
-    if (chatTitle) chatTitle.textContent = p.char;
+    if (chatTitle) chatTitle.textContent = (Z.activeContact && Z.activeContact()) ? p.char : '还没有梦角';
     const callName = $('#callName');
-    if (callName) callName.textContent = p.char;
+    if (callName) callName.textContent = (Z.activeContact && Z.activeContact()) ? p.char : 'TA';
 
     const charName = $('#inpCharName');
     if (charName && document.activeElement !== charName) charName.value = p.char;
@@ -288,8 +288,12 @@
 
     set('#inpReadMin', s.readMin);
     set('#inpReadMax', s.readMax);
-    set('#rngMulti', s.multi);
-    set('#rngGap', s.gapMin);
+    set('#inpMulti', s.multi);
+    set('#inpGapMin', s.gapMin);
+    set('#inpGapMax', s.gapMax);
+    set('#inpStealChance', s.stealChance);
+    set('#inpOfflineChance', s.offlineChance);
+    set('#inpCallChance', s.callChance);
 
     const bools = [
       ['#swTyping', 'typing'],
@@ -299,6 +303,8 @@
       ['#swVoice', 'voice'],
       ['#swSteal', 'steal'],
       ['#swProactive', 'proactive'],
+      ['#swOffline', 'offlineMakeup'],
+      ['#swAutoCall', 'autoCall'],
       ['#swVoiceClips', 'voiceClips']
     ];
     bools.forEach(function (pair) {
@@ -320,10 +326,6 @@
 
   function syncRangeOutputs() {
     const s = S().settings;
-    const multi = $('#outMulti');
-    if (multi) multi.textContent = s.multi + '%';
-    const gap = $('#outGap');
-    if (gap) gap.textContent = fmtNum(s.gapMin) + ' – ' + fmtNum(s.gapMax) + ' 秒';
     const pace = $('#paceNote');
     if (pace) pace.textContent = '当前像是：' + paceLabel();
     const mood = $('#moodHint');
@@ -361,21 +363,11 @@
     });
 
     bindReadInputs();
-
-    const multi = $('#rngMulti');
-    if (multi) multi.addEventListener('input', function () {
-      S().settings.multi = Number(multi.value);
-      Z.save();
-      syncRangeOutputs();
-    });
-    const gap = $('#rngGap');
-    if (gap) gap.addEventListener('input', function () {
-      const min = Number(gap.value);
-      S().settings.gapMin = min;
-      S().settings.gapMax = Math.round((min + 1.6) * 10) / 10;
-      Z.save();
-      syncRangeOutputs();
-    });
+    bindNumberInput('#inpMulti', 'multi', 0, 100);
+    bindGapInputs();
+    bindNumberInput('#inpStealChance', 'stealChance', 0, 100);
+    bindNumberInput('#inpOfflineChance', 'offlineChance', 0, 100);
+    bindNumberInput('#inpCallChance', 'callChance', 0, 100);
 
     const switches = [
       ['#swTyping', 'typing'],
@@ -439,16 +431,73 @@
     }
   }
 
+  function bindNumberInput(selector, key, min, max) {
+    const el = $(selector);
+    if (!el) return;
+    function clamp() {
+      let n = Number(el.value);
+      if (!isFinite(n)) n = Number(S().settings[key]) || min;
+      n = Math.round(Math.min(max, Math.max(min, n)));
+      S().settings[key] = n;
+      el.value = n;
+      Z.save();
+      syncRangeOutputs();
+    }
+    el.addEventListener('input', function () {
+      const n = Number(el.value);
+      if (isFinite(n)) {
+        S().settings[key] = Math.min(max, Math.max(min, n));
+        Z.save();
+      }
+    });
+    el.addEventListener('blur', clamp);
+  }
+
+  function bindGapInputs() {
+    const minEl = $('#inpGapMin');
+    const maxEl = $('#inpGapMax');
+    function clampInt(v, fallback) {
+      let n = Number(v);
+      if (!isFinite(n) || n <= 0) n = fallback;
+      return Math.round(Math.min(30, Math.max(5, n)));
+    }
+    function commit(which, force) {
+      let min = clampInt(minEl && minEl.value, S().settings.gapMin || 5);
+      let max = clampInt(maxEl && maxEl.value, S().settings.gapMax || 30);
+      if (max < min) {
+        if (which === 'min') max = min;
+        else min = max;
+      }
+      S().settings.gapMin = min;
+      S().settings.gapMax = max;
+      if (minEl && (force || document.activeElement !== minEl)) minEl.value = min;
+      if (maxEl && (force || document.activeElement !== maxEl)) maxEl.value = max;
+      Z.save();
+    }
+    if (minEl) {
+      minEl.addEventListener('input', function () { commit('min', false); });
+      minEl.addEventListener('blur', function () { commit('min', true); });
+    }
+    if (maxEl) {
+      maxEl.addEventListener('input', function () { commit('max', false); });
+      maxEl.addEventListener('blur', function () { commit('max', true); });
+    }
+  }
+
   /* ================= 梦角管理 ================= */
   function renderCharManager() {
     const host = $('#charManagerList');
     if (!host) return;
     const contacts = S().contacts || [];
+    if (!contacts.length) {
+      host.innerHTML = '<div class="char-manager-empty">还没有梦角。<br>点上面的「＋ 新增梦角」写一个只属于你的角色。</div>';
+      return;
+    }
     host.innerHTML = contacts.map(function (c) {
       const active = c.id === S().activeContact;
       const count = (S().messages || []).filter(function (m) { return (m.charId || '') === c.id; }).length;
       return '<div class="char-manager-item' + (active ? ' active' : '') + '" data-char-id="' + esc(c.id) + '">' +
-        '<span class="avatar avatar-md char">' + (c.avatar
+        '<span class="avatar avatar-sm char">' + (c.avatar
           ? '<img src="' + esc(c.avatar) + '" alt="">'
           : esc(c.emoji || '🌙')) + '</span>' +
         '<span class="char-manager-main"><b>' + esc(c.name) +
@@ -895,8 +944,12 @@
     const host = $('#cardsList');
     if (!host) return;
     if (!list.length) {
-      host.innerHTML = '<div class="card-empty">这个场景还没有字卡。<br>写一句 ' + esc(S().profile.char) +
-        ' 会说的话，放进来。<br><span style="font-size:10.5px;color:#c0c0c0">场景空着时，会暂时借用「通用」或其它场景的字卡。</span></div>';
+      const first = !S().cards.length;
+      host.innerHTML = '<div class="card-empty">' +
+        (first
+          ? '字卡库还是空的。<br>先写一句 ' + esc(S().profile.char) + ' 会说的话吧，<br>TA 才有台词回你。'
+          : '这个场景还没有字卡。<br>写一句 ' + esc(S().profile.char) + ' 会说的话，放进来。') +
+        '<br><span style="font-size:10.5px;color:#c0c0c0">场景空着时，会暂时借用「通用」或其它场景的字卡。</span></div>';
       updateHints();
       return;
     }

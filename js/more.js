@@ -312,27 +312,68 @@
     if (sc) sc.scrollTop = 0;
   }
 
+  /* 兼容旧数据：旧问卷的问题只是普通字符串，按“输入题”处理 */
+  function normQuestion(q) {
+    if (q && typeof q === 'object') {
+      const type = q.type === 'choice' ? 'choice' : 'text';
+      return {
+        text: String(q.text || ''),
+        type: type,
+        multiple: !!q.multiple && type === 'choice',
+        options: Array.isArray(q.options) ? q.options.map(String).filter(Boolean) : []
+      };
+    }
+    return { text: String(q || ''), type: 'text', multiple: false, options: [] };
+  }
+
+  function questionHasAnswer(a) {
+    if (a == null) return false;
+    if (Array.isArray(a)) return a.length > 0;
+    return String(a).trim() !== '';
+  }
+
   function renderSurvey() {
     const host = $('#surveyList');
     const sub = $('#surveySub');
     const list = surveys().slice().sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
-    if (sub) sub.textContent = list.length ? list.length + ' 份问卷 · ' + list.filter(function (s) { return !s.answers || !s.answers.length; }).length + ' 份待回答' : '出题给 TA 答';
+    if (sub) sub.textContent = list.length
+      ? list.length + ' 份问卷 · ' + list.filter(function (s) {
+        const qs = (Array.isArray(s.questions) ? s.questions : []).map(normQuestion);
+        const as = Array.isArray(s.answers) ? s.answers : [];
+        return !qs.every(function (q, i) { return questionHasAnswer(as[i]); });
+      }).length + ' 份待回答'
+      : '出题给 TA 答';
     if (!host) return;
     if (!list.length) {
       host.innerHTML = '<div class="survey-empty"><span>📝</span><b>还没有出过题</b>' +
-        '<p>写几个想问 TA 的问题，看看 TA 会怎么回答。</p>' +
+        '<p>写几个想问 TA 的问题。选择题让 TA 挑一个答案，输入题让 TA 写一段。</p>' +
         '<button class="primary-btn" type="button" data-action="survey-create">出第一份问卷</button></div>';
       return;
     }
     host.innerHTML = list.map(function (s) {
-      const qs = Array.isArray(s.questions) ? s.questions : [];
+      const qs = (Array.isArray(s.questions) ? s.questions : []).map(normQuestion);
       const answers = Array.isArray(s.answers) ? s.answers : [];
-      const answered = answers.length && answers.length >= qs.length;
+      const answered = qs.length && qs.every(function (q, i) { return questionHasAnswer(answers[i]); });
       const rows = qs.map(function (q, i) {
         const a = answers[i];
+        const has = questionHasAnswer(a);
+        let answerHtml;
+        if (!has) {
+          answerHtml = '<p class="survey-pending-txt">' + (answered ? '……' : '正在想怎么回答') + '</p>';
+        } else if (q.type === 'choice') {
+          const picks = Array.isArray(a) ? a : [a];
+          answerHtml = '<div class="survey-picks">' + picks.map(function (p) {
+            return '<span class="survey-pick">' + esc(p) + '</span>';
+          }).join('') + '</div>';
+        } else {
+          answerHtml = '<p>' + esc(a) + '</p>';
+        }
+        const badge = q.type === 'choice'
+          ? '<em class="survey-type">' + (q.multiple ? '多选' : '单选') + '</em>'
+          : '<em class="survey-type">输入题</em>';
         return '<div class="survey-qa">' +
-          '<div class="survey-q"><span>Q' + (i + 1) + '</span><b>' + esc(q) + '</b></div>' +
-          '<div class="survey-a' + (a ? '' : ' pending') + '"><span>' + esc(S().profile.char) + '</span><p>' + esc(a || (answered ? '……' : '正在想怎么回答')) + '</p></div>' +
+          '<div class="survey-q"><span>Q' + (i + 1) + '</span><b>' + esc(q.text) + '</b>' + badge + '</div>' +
+          '<div class="survey-a' + (has ? '' : ' pending') + '"><span>' + esc(S().profile.char) + '</span>' + answerHtml + '</div>' +
           '</div>';
       }).join('');
       return '<div class="survey-card">' +
@@ -345,21 +386,72 @@
     }).join('');
   }
 
+  /* ---------------- 出题：选择题 / 输入题 ---------------- */
+  function surveyRowHtml(index) {
+    return '<div class="survey-qrow" data-qrow>' +
+      '<div class="survey-qrow-head"><b>Q' + index + '</b>' +
+      '<button class="text-link danger" type="button" data-q-remove>删除</button></div>' +
+      '<input class="survey-qtext" type="text" maxlength="120" placeholder="想问 TA 的问题" />' +
+      '<select class="survey-qtype">' +
+      '<option value="text">输入题 · TA 写一段回答</option>' +
+      '<option value="single">选择题 · 单选</option>' +
+      '<option value="multi">选择题 · 多选</option>' +
+      '</select>' +
+      '<input class="survey-qopts" type="text" placeholder="写选项，用 / 或逗号分隔，例如：开心 / 难过 / 说不上来" hidden />' +
+      '</div>';
+  }
+
+  function renumberSurveyRows(host) {
+    if (!host) return;
+    $$('[data-qrow]', host).forEach(function (row, i) {
+      const b = row.querySelector('.survey-qrow-head b');
+      if (b) b.textContent = 'Q' + (i + 1);
+    });
+  }
+
   function surveyCreateModal() {
     Z.openModal({
       title: '出一份问卷',
+      wide: true,
       body:
-        '<div class="field"><label>想问 TA 的问题（一行一个，最多 8 个）</label>' +
-        '<textarea id="surveyInput" style="min-height:150px" placeholder="如果只能记住我们之间的一件事，你会选哪件？&#10;你最想和我一起去哪里？&#10;你最近一次想我，是什么时候？" data-autofocus></textarea></div>' +
-        '<p class="field-hint">发布后 TA 会一条一条回答，答案会留在问卷里。</p>',
+        '<div class="field"><label>问题（最多 8 个）</label>' +
+        '<div class="survey-qbuilder" id="surveyQList">' + surveyRowHtml(1) + '</div>' +
+        '<button class="ghost-btn survey-add-q" type="button" id="surveyAddQ">＋ 添加问题</button></div>' +
+        '<p class="field-hint">选择题让 TA 从选项里挑答案；输入题 TA 会按字卡写一段回答。</p>',
       actions: [
         { label: '取消', kind: 'ghost' },
         {
           label: '发布', kind: 'primary',
           onClick: function (card) {
-            const qs = ($('#surveyInput', card).value || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8);
-            if (!qs.length) { Z.toast('至少写一个问题'); return false; }
-            const survey = { id: Z.uid('sv'), ts: Date.now(), questions: qs, answers: [] };
+            const host = $('#surveyQList', card);
+            const rows = host ? $$('[data-qrow]', host) : [];
+            const questions = [];
+            let bad = '';
+            rows.forEach(function (row) {
+              const textEl = row.querySelector('.survey-qtext');
+              const typeEl = row.querySelector('.survey-qtype');
+              const optsEl = row.querySelector('.survey-qopts');
+              const text = (textEl && textEl.value || '').trim();
+              if (!text) return;
+              const typeVal = typeEl ? typeEl.value : 'text';
+              if (typeVal === 'text') {
+                questions.push({ text: text, type: 'text', multiple: false, options: [] });
+              } else {
+                const options = (optsEl && optsEl.value || '').split(/[\/,，、;；|]+/)
+                  .map(function (x) { return x.trim(); })
+                  .filter(Boolean);
+                if (options.length < 2) { bad = '「' + text + '」至少需要两个选项'; return; }
+                questions.push({
+                  text: text,
+                  type: 'choice',
+                  multiple: typeVal === 'multi',
+                  options: options.slice(0, 8)
+                });
+              }
+            });
+            if (bad) { Z.toast(bad); return false; }
+            if (!questions.length) { Z.toast('至少写一个问题'); return false; }
+            const survey = { id: Z.uid('sv'), ts: Date.now(), questions: questions.slice(0, 8), answers: [] };
             surveys().unshift(survey);
             Z.save();
             renderSurvey();
@@ -371,25 +463,79 @@
     });
   }
 
+  function bindSurveyModal() {
+    document.addEventListener('click', function (e) {
+      const add = e.target.closest('#surveyAddQ');
+      if (add) {
+        const host = $('#surveyQList');
+        if (!host) return;
+        if ($$('[data-qrow]', host).length >= 8) { Z.toast('最多 8 个问题'); return; }
+        host.insertAdjacentHTML('beforeend', surveyRowHtml($$('[data-qrow]', host).length + 1));
+        renumberSurveyRows(host);
+        const rows = $$('[data-qrow]', host);
+        const lastText = rows.length ? rows[rows.length - 1].querySelector('.survey-qtext') : null;
+        if (lastText) lastText.focus();
+        return;
+      }
+      const remove = e.target.closest('[data-q-remove]');
+      if (remove && remove.closest('#surveyQList')) {
+        const host = $('#surveyQList');
+        const row = remove.closest('[data-qrow]');
+        if (!host || !row) return;
+        if ($$('[data-qrow]', host).length <= 1) { Z.toast('至少留一个问题'); return; }
+        row.remove();
+        renumberSurveyRows(host);
+      }
+    });
+    document.addEventListener('change', function (e) {
+      const sel = e.target.closest('.survey-qtype');
+      if (!sel || !sel.closest('#surveyQList')) return;
+      const row = sel.closest('[data-qrow]');
+      const opts = row && row.querySelector('.survey-qopts');
+      if (!opts) return;
+      const isChoice = sel.value === 'single' || sel.value === 'multi';
+      opts.hidden = !isChoice;
+      opts.required = isChoice;
+      if (isChoice && !opts.value) opts.placeholder = '写选项，用 / 或逗号分隔，例如：开心 / 难过 / 说不上来';
+    });
+  }
+
+  const SURVEY_FALLBACK = [
+    '这个问题我想了很久。等我们见面，我再慢慢说给你听。',
+    '答案有点长，我怕一句话说不清楚。先欠着，下次当面补给你。',
+    '你问得很认真，我也想认真回答。让我再想一想。',
+    '如果一定要现在回答——大概是“愿意”，永远都是。',
+    '我把它写进字卡里了，你翻一翻，应该能找到。'
+  ];
+
+  function answerForQuestion(q) {
+    if (q.type === 'choice' && q.options.length) {
+      if (q.multiple) {
+        const count = Math.min(q.options.length, Math.random() < 0.55 ? 1 : (Math.random() < 0.75 ? 2 : 3));
+        const pool = q.options.slice();
+        const picks = [];
+        for (let i = 0; i < count && pool.length; i++) {
+          const idx = Math.floor(Math.random() * pool.length);
+          picks.push(pool.splice(idx, 1)[0]);
+        }
+        return picks;
+      }
+      return q.options[Math.floor(Math.random() * q.options.length)];
+    }
+    const card = Z.pickCard('survey');
+    let text = String(Z.renderVars(card.text) || '').trim();
+    if (!text || text === '……') text = Z.pick(SURVEY_FALLBACK);
+    return text;
+  }
+
   function answerSurvey(id) {
     const survey = surveys().find(function (s) { return s.id === id; });
     if (!survey) return;
-    const qs = Array.isArray(survey.questions) ? survey.questions : [];
-    const answers = qs.map(function () {
-      const card = Z.pickCard('survey');
-      return Z.renderVars(card.text);
-    });
-    survey.answers = answers;
+    const qs = (Array.isArray(survey.questions) ? survey.questions : []).map(normQuestion);
+    survey.answers = qs.map(answerForQuestion);
     survey.answeredAt = Date.now();
     Z.save();
     renderSurvey();
-    const card = surveys().find(function (s) { return s.id === id; });
-    if (card) {
-      const el = $('[data-survey-answer="' + id + '"]');
-      if (el && el.closest('.survey-card')) {
-        // 轻量提示，不打断浏览
-      }
-    }
     Z.toast(S().profile.char + ' 回答完了');
   }
 
@@ -953,6 +1099,8 @@
       submitGuess();
     }
   });
+
+  bindSurveyModal();
 
   /* =====================================================
      暴露

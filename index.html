@@ -444,12 +444,16 @@
                 <input type="number" class="num-input" id="inpReadMax" min="0.5" max="120" step="0.5" inputmode="decimal" />
               </div>
               <div class="range-row">
-                <div class="range-head"><span>连发消息概率</span><output id="outMulti">25%</output></div>
-                <input type="range" id="rngMulti" min="0" max="90" step="5" />
+                <div class="range-head"><span>连发消息概率</span><small class="unit">%</small></div>
+                <input type="number" class="num-input" id="inpMulti" min="0" max="100" step="1" inputmode="numeric" />
               </div>
               <div class="range-row">
-                <div class="range-head"><span>连发间隔</span><output id="outGap">1.2 – 2.8 秒</output></div>
-                <input type="range" id="rngGap" min="0" max="8" step="0.2" />
+                <div class="range-head"><span>连发间隔 · 最短</span><small class="unit">分钟</small></div>
+                <input type="number" class="num-input" id="inpGapMin" min="5" max="30" step="1" inputmode="numeric" />
+              </div>
+              <div class="range-row">
+                <div class="range-head"><span>连发间隔 · 最长</span><small class="unit">分钟</small></div>
+                <input type="number" class="num-input" id="inpGapMax" min="5" max="30" step="1" inputmode="numeric" />
               </div>
               <p class="settings-note" id="paceNote">当前像是：自然回信</p>
             </div>
@@ -479,10 +483,30 @@
                 <span><b>偷藏你说的话</b><small>TA 偶尔会把你的句子收进字卡库</small></span>
                 <input type="checkbox" class="switch" id="swSteal" />
               </label>
+              <div class="range-row compact">
+                <div class="range-head"><span>偷藏概率</span><small class="unit">%</small></div>
+                <input type="number" class="num-input" id="inpStealChance" min="0" max="100" step="1" inputmode="numeric" />
+              </div>
               <label class="switch-row">
                 <span><b>梦角主动发字卡</b><small>隔一段时间，TA 会自己挑一句发来</small></span>
                 <input type="checkbox" class="switch" id="swProactive" />
               </label>
+              <label class="switch-row">
+                <span><b>离线补发</b><small>你不在页面时，TA 也会自己发消息，回来时补上</small></span>
+                <input type="checkbox" class="switch" id="swOffline" />
+              </label>
+              <div class="range-row compact">
+                <div class="range-head"><span>离线补发概率</span><small class="unit">%</small></div>
+                <input type="number" class="num-input" id="inpOfflineChance" min="0" max="100" step="1" inputmode="numeric" />
+              </div>
+              <label class="switch-row">
+                <span><b>梦角主动打电话</b><small>空闲时 TA 可能拨给你</small></span>
+                <input type="checkbox" class="switch" id="swAutoCall" />
+              </label>
+              <div class="range-row compact">
+                <div class="range-head"><span>主动来电概率</span><small class="unit">%</small></div>
+                <input type="number" class="num-input" id="inpCallChance" min="0" max="100" step="1" inputmode="numeric" />
+              </div>
             </div>
           </div>
 
@@ -876,7 +900,7 @@
         <div class="scroll survey-scroll">
           <div class="survey-tip">
             <span>📝</span>
-            <p>写下想问 TA 的问题，一行一个。发布后，TA 会认真回答，每一份都会留在这里。</p>
+            <p>写下想问 TA 的问题。可以出选择题让 TA 挑一个答案，也可以出输入题让 TA 写一段，每一份都会留在这里。</p>
           </div>
           <div class="survey-list" id="surveyList"></div>
         </div>

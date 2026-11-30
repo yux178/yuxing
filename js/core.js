@@ -302,13 +302,8 @@
 
   /* ---------------- 默认数据 ---------------- */
   function seedCards() {
-    const out = [];
-    Object.keys(SAMPLE_CARDS).forEach(function (scene) {
-      SAMPLE_CARDS[scene].forEach(function (text) {
-        out.push({ id: uid('card'), scene: scene, text: text, used: 0, createdAt: Date.now() });
-      });
-    });
-    return out;
+    // 首次进入不预置字卡，由用户自己写
+    return [];
   }
 
   function createDefaults() {
@@ -317,9 +312,9 @@
       version: 1,
       profile: {
         user: '我',
-        char: '沈砚',
-        userSign: '把喜欢写进字卡里。',
-        charSign: '只对你偏心。',
+        char: 'TA',
+        userSign: '',
+        charSign: '',
         userSignImg: '',
         avatarUser: '',
         avatarChar: '',
@@ -333,15 +328,20 @@
         readMax: 2.2,
         speed: 14,
         multi: 25,
-        gapMin: 1.2,
-        gapMax: 2.8,
+        gapMin: 5,
+        gapMax: 30,
         typing: true,
         momentAuto: true,
         watchAuto: true,
         musicAuto: true,
         voice: false,
         steal: true,
+        stealChance: 22,
         proactive: true,
+        offlineMakeup: true,
+        offlineChance: 25,
+        autoCall: true,
+        callChance: 15,
         notify: false,
         voiceClips: true,
         chatBg: '',
@@ -349,30 +349,15 @@
         watchGap: 35,
         musicGap: 42
       },
-      contacts: [
-        { id: 'ct_default', name: '沈砚', sign: '只对你偏心。', avatar: '', emoji: '🌙', blocked: false, bg: '' }
-      ],
-      activeContact: 'ct_default',
+      contacts: [],
+      activeContact: '',
       cards: seedCards(),
       cardGroups: [],
       avatars: [],
       bgLibrary: [],
       voiceClips: [],
-      messages: [
-        { id: uid('msg'), charId: 'ct_default', from: 'char', type: 'text', text: '你终于来了。今天想从哪里开始？', ts: now - 1000 * 60 * 9 },
-        { id: uid('msg'), charId: 'ct_default', from: 'char', type: 'text', text: '慢慢说，我在。', ts: now - 1000 * 60 * 8 },
-        { id: uid('sys'), charId: 'ct_default', from: 'system', type: 'system', text: 'TA 的回复会从「字卡库」中随机抽取。想换语气，就去写新的字卡。', ts: now - 1000 * 60 * 7 }
-      ],
-      moments: [
-        {
-          id: uid('mo'), author: 'char', text: '把今天的月亮存在这里。晚安，记得关灯。',
-          images: [], ts: now - 1000 * 60 * 60 * 3, likes: ['me'], comments: []
-        },
-        {
-          id: uid('mo'), author: 'char', text: '新换的茶，第一泡有点苦，第二泡刚好。像在等一个人。',
-          images: [], ts: now - 1000 * 60 * 60 * 27, likes: [], comments: []
-        }
-      ],
+      messages: [],
+      moments: [],
       novel: {
         title: '写给我们的第七个夜里',
         blocks: [
@@ -511,30 +496,35 @@
     if (st.profile.userSignImg == null) st.profile.userSignImg = '';
     if (st.profile.userBg == null) st.profile.userBg = '';
     if (st.settings.steal == null) st.settings.steal = true;
+    if (st.settings.stealChance == null) st.settings.stealChance = 22;
+    st.settings.stealChance = Math.max(0, Math.min(100, Number(st.settings.stealChance) || 0));
     if (st.settings.proactive == null) st.settings.proactive = true;
+    if (st.settings.offlineMakeup == null) st.settings.offlineMakeup = true;
+    if (st.settings.offlineChance == null) st.settings.offlineChance = 25;
+    st.settings.offlineChance = Math.max(0, Math.min(100, Number(st.settings.offlineChance) || 0));
+    if (st.settings.autoCall == null) st.settings.autoCall = true;
+    if (st.settings.callChance == null) st.settings.callChance = 15;
+    st.settings.callChance = Math.max(0, Math.min(100, Number(st.settings.callChance) || 0));
     if (st.settings.notify == null) st.settings.notify = false;
     if (st.settings.voiceClips == null) st.settings.voiceClips = true;
     if (st.settings.chatBg == null) st.settings.chatBg = '';
     if (st.settings.callBg == null) st.settings.callBg = '';
+    // 连发间隔改为 5–30 分钟；旧版按秒保存的数据自动迁移
+    if (st.settings.gapMin == null || st.settings.gapMax == null || Number(st.settings.gapMax) < 5) {
+      st.settings.gapMin = 5;
+      st.settings.gapMax = 30;
+    }
+    st.settings.gapMin = Math.max(5, Math.min(30, Number(st.settings.gapMin) || 5));
+    st.settings.gapMax = Math.max(5, Math.min(30, Number(st.settings.gapMax) || 30));
+    if (st.settings.gapMax < st.settings.gapMin) st.settings.gapMax = st.settings.gapMin;
     if (!Array.isArray(st.cardGroups)) st.cardGroups = [];
     if (!Array.isArray(st.avatars)) st.avatars = [];
     if (!Array.isArray(st.bgLibrary)) st.bgLibrary = [];
     if (!Array.isArray(st.voiceClips)) st.voiceClips = [];
+    if (st.lastActiveAt == null) st.lastActiveAt = Date.now();
 
-    if (!Array.isArray(st.contacts) || !st.contacts.length) {
-      st.contacts = [{
-        id: 'ct_default',
-        name: st.profile.char || '沈砚',
-        sign: st.profile.charSign || '',
-        avatar: st.profile.avatarChar || '',
-        emoji: st.profile.charEmoji || '🌙',
-        blocked: false,
-        bg: ''
-      }];
-      st.activeContact = 'ct_default';
-      st.messages.forEach(function (m) { if (!m.charId) m.charId = 'ct_default'; });
-    }
-
+    // 首次进入不创建测试梦角；旧数据保留用户已有联系人
+    if (!Array.isArray(st.contacts)) st.contacts = [];
     st.contacts = st.contacts.filter(function (c) { return c && typeof c === 'object'; }).map(function (c, i) {
       return {
         id: c.id || uid('ct'),
@@ -546,6 +536,14 @@
         bg: c.bg || ''
       };
     });
+
+    if (st.contacts.length) {
+      if (!st.activeContact || !st.contacts.some(function (c) { return c.id === st.activeContact; })) {
+        st.activeContact = st.contacts[0].id;
+      }
+    } else {
+      st.activeContact = '';
+    }
 
     // 旧版本把拉黑存在全局：迁移到当前梦角，避免“拉黑一个等于拉黑全部”
     if (typeof st.blocked === 'boolean') {
@@ -677,9 +675,15 @@
     emit('reset');
   }
 
-  window.addEventListener('beforeunload', flushSave);
+  window.addEventListener('beforeunload', function () {
+    state.lastActiveAt = Date.now();
+    flushSave();
+  });
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') flushSave();
+    if (document.visibilityState === 'hidden') {
+      state.lastActiveAt = Date.now();
+      flushSave();
+    }
   });
 
   /* ---------------- 事件 ---------------- */

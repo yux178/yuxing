@@ -22,11 +22,23 @@
 
   /* ---------------- 联系人基础 ---------------- */
   function CID() {
-    return S().activeContact || (S().contacts[0] && S().contacts[0].id) || 'ct_default';
+    return S().activeContact || (S().contacts[0] && S().contacts[0].id) || '';
   }
 
   function blocked(cid) {
     return Z.isBlocked(cid || CID());
+  }
+
+  function hasContact() {
+    const id = CID();
+    return !!(id && contactById(id));
+  }
+
+  function requireContact() {
+    if (hasContact()) return true;
+    Z.toast('先添加一个梦角吧');
+    if (Z.contacts && Z.contacts.add) Z.contacts.add();
+    return false;
   }
 
   function activeContact() {
@@ -100,7 +112,7 @@
       const preview = previewOf(last).slice(0, 42);
       const active = c.id === CID();
       return '<button class="chat-row' + (active ? ' active' : '') + '" type="button" data-open-chat="' + esc(c.id) + '">' +
-        contactAvatar(c, '') +
+        contactAvatar(c, 'avatar-sm') +
         '<span class="chat-main">' +
         '<span class="chat-name-row"><b>' + esc(c.name) + '</b>' +
         (Z.isBlocked(c.id) ? '<span class="card-tag">已拉黑</span>' : '') +
@@ -113,18 +125,19 @@
     }).join('');
     host.innerHTML = rows +
       '<button class="chat-row add-contact-row" type="button" data-action="add-contact">' +
-      '<span class="avatar add-contact-avatar">＋</span>' +
+      '<span class="avatar avatar-sm add-contact-avatar">＋</span>' +
       '<span class="chat-main"><span class="chat-name-row"><b>添加联系人</b></span>' +
-      '<span class="chat-preview">再写一个只属于你的梦角</span></span></button>';
+      '<span class="chat-preview">写一个只属于你的梦角，然后在字卡库写下 TA 会说的话</span></span></button>';
   }
 
   function updateHeader() {
     const c = activeContact();
     const nameEl = $('#chatTitle');
-    if (nameEl) nameEl.textContent = (c && c.name) || S().profile.char;
+    if (nameEl) nameEl.textContent = c ? c.name : '还没有梦角';
     const sub = $('#chatSub');
     if (sub) {
-      if (blocked()) sub.innerHTML = '已拉黑';
+      if (!c) sub.innerHTML = '点右上角添加一个梦角';
+      else if (blocked()) sub.innerHTML = '已拉黑';
       else {
         const st = c && S().charStatuses && S().charStatuses[c.id];
         if (st && st.text) sub.innerHTML = '<i class="online-dot"></i>' + esc(st.text);
@@ -231,7 +244,20 @@
     });
     list.innerHTML = html;
     const hint = $('#chatEmptyHint');
-    if (hint) hint.hidden = msgs.length > 0 || blocked();
+    if (hint) {
+      const noContact = !(S().contacts || []).length;
+      const noCards = !Z.cardPool('chat').length;
+      hint.hidden = msgs.length > 0 || blocked() || noContact || noCards;
+      const span = hint.querySelector('span');
+      if (span) {
+        span.textContent = noContact
+          ? '还没有梦角。点右上角添加一个，再开始聊天。'
+          : (noCards
+            ? '字卡库还是空的。先去字卡库写几句 TA 会说的话，TA 才有台词回你。'
+            : '字卡传讯已就位。说句话，等 TA 从字卡里挑一句回你。');
+      }
+      if (noContact || noCards) hint.hidden = false;
+    }
     Z.scrollToBottom($('#chatScroll'));
   }
 
@@ -342,13 +368,18 @@
   function sendMessage(text) {
     if (!text) return;
     const cid = CID();
+    if (!cid || !contactById(cid)) {
+      Z.toast('先添加一个梦角吧');
+      if (Z.contacts && Z.contacts.add) Z.contacts.add();
+      return;
+    }
     if (blocked(cid)) {
       addMessage({ from: 'system', type: 'system', text: '你已将 ' + S().profile.char + ' 拉黑，先解除拉黑才能发送消息。' });
       Z.toast('你已拉黑对方，消息没有发出去');
       return;
     }
     const q = quoting;
-    const m = addMessage({ from: 'me', type: 'text', text: text, quote: q || undefined, charId: cid });
+    addMessage({ from: 'me', type: 'text', text: text, quote: q || undefined, charId: cid });
     cancelQuote();
     maybeSteal(text, cid);
     triggerReply({ cid: cid, quote: q, myText: text });
@@ -358,7 +389,8 @@
     const st = S().settings;
     if (!st.steal) return;
     if (!text || text.trim().length < 3) return;
-    if (Math.random() > 0.22) return;
+    const chance = Math.max(0, Math.min(100, Number(st.stealChance) || 0));
+    if (Math.random() * 100 >= chance) return;
     const clean = text.trim();
     const dup = S().cards.some(function (c) { return c.scene === 'chat' && c.text.trim() === clean; });
     if (dup) return;
@@ -366,7 +398,7 @@
       id: Z.uid('card'), scene: 'chat', text: clean, used: 0, createdAt: Date.now()
     });
     Z.save();
-    Z.toast('TA 悄悄把这句话收进了字卡库', 1900);
+    Z.toast('TA 悄悄把这句话收进了字卡库（' + chance + '% 概率）', 1900);
     if (Z.refreshCardBadges) Z.refreshCardBadges();
   }
 
@@ -376,6 +408,10 @@
     if (blocked(cid)) return;
     const contact = contactById(cid) || activeContact();
     if (!contact) return;
+    if (!Z.cardPool('chat').length) {
+      if (!o.silent) Z.toast('字卡库还是空的，先写几张 TA 会说的话吧');
+      return;
+    }
 
     const st = S().settings;
     replyTokens[cid] = (replyTokens[cid] || 0) + 1;
@@ -410,7 +446,7 @@
       });
 
       if (i < count - 1) {
-        await Z.sleep(Z.rand(Number(st.gapMin), Number(st.gapMax)) * 1000);
+        await Z.sleep(Z.rand(Number(st.gapMin), Number(st.gapMax)) * 60000);
         if (token !== replyTokens[cid] || blocked(cid)) return;
       }
     }
@@ -444,6 +480,10 @@
     if (blocked(cid)) { Z.toast('先解除拉黑吧'); return; }
     const contact = activeContact();
     if (!contact) return;
+    if (!Z.cardPool('chat').length) {
+      if (!silent) Z.toast('字卡库还是空的，先写几张 TA 会说的话吧');
+      return;
+    }
     const st = S().settings;
     const card = Z.pickCard('chat');
     const text = Z.renderVars(card.text, { char: contact.name });
@@ -462,7 +502,7 @@
     scheduleProactive();
   }
 
-  /* 梦角主动发字卡：空闲一段时间后，自己挑一句发过来 */
+  /* 梦角主动发字卡 / 主动打电话：空闲一段时间后触发 */
   let proactiveTimer = null;
   function scheduleProactive() {
     clearTimeout(proactiveTimer);
@@ -471,11 +511,22 @@
     const delay = Z.rand(75, 260) * 1000;
     proactiveTimer = setTimeout(function () {
       if (!S().settings.proactive) return;
+      const cid = CID();
+      const contact = activeContact();
+      if (!contact || blocked(cid)) { scheduleProactive(); return; }
+      // 15%（可调）概率主动打电话
+      const callChance = Math.max(0, Math.min(100, Number(S().settings.callChance) || 0));
+      if (S().settings.autoCall &&
+          document.visibilityState === 'visible' &&
+          !(Z.call && Z.call.isActive && Z.call.isActive()) &&
+          Math.random() * 100 < callChance) {
+        Z.toast((contact.name || 'TA') + ' 给你打电话了', 2200);
+        if (Z.call && Z.call.start) Z.call.start();
+        scheduleProactive();
+        return;
+      }
       if (document.visibilityState === 'hidden') {
-        const cid = CID();
-        if (blocked(cid)) return;
-        const contact = activeContact();
-        if (!contact) return;
+        if (!Z.cardPool('chat').length) { scheduleProactive(); return; }
         const card = Z.pickCard('chat');
         const text = Z.renderVars(card.text, { char: contact.name });
         addMessage({ from: 'char', type: 'text', text: text, charId: cid, cardStatus: card.status || '' });
@@ -485,6 +536,49 @@
       }
       scheduleProactive();
     }, delay);
+  }
+
+  /* 你不在页面的时候，梦角也会自己发消息；回来时补发 */
+  function offlineCatchUp() {
+    const st = S().settings;
+    const last = Number(S().lastActiveAt || 0);
+    S().lastActiveAt = Date.now();
+    Z.save();
+    if (!st.offlineMakeup) return;
+    if (!S().contacts || !S().contacts.length) return;
+    if (!Z.cardPool('chat').length) return;
+    if (!last) return;
+    const elapsed = Date.now() - last;
+    if (elapsed < 10 * 60 * 1000) return;
+    const segments = Math.min(6, Math.floor(elapsed / (30 * 60 * 1000)));
+    if (segments < 1) return;
+    const chance = Math.max(0, Math.min(100, Number(st.offlineChance) || 0));
+    let count = 0;
+    for (let i = 0; i < segments; i++) {
+      if (Math.random() * 100 >= chance) continue;
+      const contact = Z.pick(S().contacts);
+      if (!contact || contact.blocked) continue;
+      const card = Z.pickCard('chat');
+      const text = Z.renderVars(card.text, { char: contact.name });
+      if (!text) continue;
+      const ts = last + Math.round((i + 1) * (elapsed / (segments + 1)));
+      S().messages.push({
+        id: Z.uid('msg'), charId: contact.id, from: 'char', type: 'text',
+        text: text, cardStatus: card.status || '', ts: ts
+      });
+      if (contact.id !== CID() || document.visibilityState === 'hidden') {
+        S().unreadChats = S().unreadChats || {};
+        S().unreadChats[contact.id] = Number(S().unreadChats[contact.id] || 0) + 1;
+      }
+      count++;
+    }
+    if (!count) return;
+    if (S().messages.length > 1600) S().messages = S().messages.slice(-1600);
+    Z.save();
+    renderChatList();
+    if (isChatVisible()) renderMessages();
+    Z.toast('你不在的时候，TA 给你留了 ' + count + ' 条消息', 3000);
+    Z.notify('梦角给你留言了', '你不在的时候，TA 给你留了 ' + count + ' 条消息。', 'zmk-offline');
   }
 
   function cancelReplies() {
@@ -556,6 +650,7 @@
   }
 
   async function charRedPacket() {
+    if (!requireContact()) return;
     if (blocked()) { Z.toast('先解除拉黑吧'); return; }
     const amount = Z.pick([5.2, 8.8, 13.14, 20, 52, 66.6]);
     const notes = ['请你自己买杯热的。', '收好，别省着。', '路上下雪了，打车回家。', '一点心意，不许拒绝。', '下次见面再给你。'];
@@ -674,6 +769,13 @@
   }
 
   function openChatMenu() {
+    if (!hasContact()) {
+      Z.sheet([
+        { label: '添加梦角', sub: '先写一个只属于你的角色', onClick: function () { if (Z.contacts) Z.contacts.add(); } },
+        { label: '编辑字卡库', sub: S().cards.length + ' 张', onClick: function () { Z.go('cards'); } }
+      ]);
+      return;
+    }
     Z.sheet([
       { label: '拍一拍 ' + S().profile.char, sub: '轻轻碰一下 TA', onClick: function () { patFromMe(); } },
       { label: '让 TA 拍一拍我', sub: '抽一张拍一拍字卡', onClick: charPat },
@@ -682,6 +784,7 @@
       { label: '发一张图片', sub: '从相册选择', onClick: chooseChatImage },
       { label: '让 TA 发个红包', onClick: charRedPacket },
       { label: '编辑字卡库', sub: S().cards.length + ' 张', onClick: function () { Z.go('cards'); } },
+      { label: '新增梦角', sub: '再写一个角色', onClick: function () { if (Z.contacts) Z.contacts.add(); } },
       { label: '梦角管理', sub: '切换 / 新增 / 删除', onClick: function () { Z.go('settings'); setTimeout(function () { const el = $('#charManager'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 320); } },
       { label: blocked() ? '解除拉黑' : '拉黑 TA', danger: !blocked(), onClick: toggleBlock },
       { label: '清空聊天记录', danger: true, onClick: clearChat }
@@ -700,6 +803,7 @@
   }
 
   function patFromMe() {
+    if (!requireContact()) return;
     if (blocked()) { Z.toast('先解除拉黑吧'); return; }
     const card = Z.pickCard('pat');
     const text = Z.renderVars(card.text, { char: S().profile.char });
@@ -722,6 +826,7 @@
   }
 
   function charPat() {
+    if (!requireContact()) return;
     if (blocked()) { Z.toast('先解除拉黑吧'); return; }
     const c = Z.pickCard('pat');
     let s = Z.renderVars(c.text);
@@ -731,6 +836,7 @@
 
   /* ---------------- 发图片 / 查岗 ---------------- */
   function chooseChatImage() {
+    if (!requireContact()) return;
     const input = $('#chatImageFile');
     if (!input) return;
     input.value = '';
@@ -778,6 +884,7 @@
   }
 
   function startSpotCheck() {
+    if (!requireContact()) return;
     if (blocked()) { Z.toast('先解除拉黑吧'); return; }
     if (Date.now() - lastSpotAt < 8000) { Z.toast('刚查过岗啦'); return; }
     lastSpotAt = Date.now();
@@ -976,6 +1083,7 @@
 
   function sendSticker(st) {
     if (!st) return;
+    if (!requireContact()) return;
     if (blocked()) { Z.toast('先解除拉黑才能发送'); return; }
     hidePanels();
     addMessage({ from: 'me', type: 'sticker', sticker: { type: st.type || 'image', data: st.data, name: st.name || '' } });
@@ -1328,11 +1436,19 @@
     markRead: function () { setUnread(CID(), 0); renderChatList(); }
   };
 
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      offlineCatchUp();
+      scheduleProactive();
+    }
+  });
+
   bind();
   bindChatImageInput();
   bindCheckPhoto();
   updateHeader();
   renderChatList();
   renderMessages();
+  offlineCatchUp();
   scheduleProactive();
 })();
