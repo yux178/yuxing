@@ -288,12 +288,12 @@
 
     set('#inpReadMin', s.readMin);
     set('#inpReadMax', s.readMax);
-    set('#inpMulti', s.multi);
     set('#inpGapMin', s.gapMin);
     set('#inpGapMax', s.gapMax);
     set('#inpStealChance', s.stealChance);
     set('#inpOfflineChance', s.offlineChance);
     set('#inpCallChance', s.callChance);
+    set('#inpReadNoReplyChance', s.readNoReplyChance);
 
     const bools = [
       ['#swTyping', 'typing'],
@@ -305,6 +305,9 @@
       ['#swProactive', 'proactive'],
       ['#swOffline', 'offlineMakeup'],
       ['#swAutoCall', 'autoCall'],
+      ['#swReadReceipt', 'readReceipt'],
+      ['#swReadNoReply', 'readNoReply'],
+      ['#swEmojiMix', 'emojiMix'],
       ['#swVoiceClips', 'voiceClips']
     ];
     bools.forEach(function (pair) {
@@ -321,6 +324,7 @@
     renderAvatarLibrary();
     renderSignPreview();
     renderVoiceClips();
+    renderStatusLibrary();
     updateNotifyHint();
   }
 
@@ -363,11 +367,11 @@
     });
 
     bindReadInputs();
-    bindNumberInput('#inpMulti', 'multi', 0, 100);
     bindGapInputs();
     bindNumberInput('#inpStealChance', 'stealChance', 0, 100);
     bindNumberInput('#inpOfflineChance', 'offlineChance', 0, 100);
     bindNumberInput('#inpCallChance', 'callChance', 0, 100);
+    bindNumberInput('#inpReadNoReplyChance', 'readNoReplyChance', 0, 100);
 
     const switches = [
       ['#swTyping', 'typing'],
@@ -377,6 +381,11 @@
       ['#swVoice', 'voice'],
       ['#swSteal', 'steal'],
       ['#swProactive', 'proactive'],
+      ['#swOffline', 'offlineMakeup'],
+      ['#swAutoCall', 'autoCall'],
+      ['#swReadReceipt', 'readReceipt'],
+      ['#swReadNoReply', 'readNoReply'],
+      ['#swEmojiMix', 'emojiMix'],
       ['#swVoiceClips', 'voiceClips'],
       ['#swNotify', 'notify']
     ];
@@ -392,6 +401,8 @@
             updateNotifyHint();
           });
         }
+        if (pair[1] === 'autoCall' && Z.chat && Z.chat.rescheduleAutoCall) Z.chat.rescheduleAutoCall();
+        if (pair[1] === 'proactive' && Z.chat && Z.chat.rescheduleProactive) Z.chat.rescheduleProactive();
       });
     });
   }
@@ -482,6 +493,101 @@
       maxEl.addEventListener('input', function () { commit('max', false); });
       maxEl.addEventListener('blur', function () { commit('max', true); });
     }
+  }
+
+  /* ================= 状态库 ================= */
+  function renderStatusLibrary() {
+    const host = $('#statusGroupList');
+    if (!host) return;
+    const groups = S().statusGroups || [];
+    if (!groups.length) {
+      host.innerHTML = '<div class="char-manager-empty">还没有状态分组。<br>点上面的「＋ 新建分组」添加一组状态。</div>';
+      return;
+    }
+    host.innerHTML = groups.map(function (g, i) {
+      return '<div class="status-group-item" data-status-group="' + esc(g.id) + '" ' + colorVars(groupColor(i)) + '>' +
+        '<div class="status-group-head">' +
+        '<span class="group-dot"></span><b>' + esc(g.name) + '</b>' +
+        '<span class="status-weight-wrap">权重<input class="status-weight" type="number" min="1" max="99" value="' + (g.weight || 1) + '" /></span>' +
+        '<button class="text-link danger" type="button" data-del-status-group="' + esc(g.id) + '">删除</button>' +
+        '</div>' +
+        '<textarea class="status-items" rows="' + Math.max(3, Math.min(9, (g.items || []).length)) + '" placeholder="一行一条状态">' + esc((g.items || []).join('\n')) + '</textarea>' +
+        '</div>';
+    }).join('');
+  }
+
+  function addStatusGroupModal() {
+    Z.openModal({
+      title: '新建状态分组',
+      body:
+        '<div class="field"><label>分组名称</label><input type="text" id="newStatusGroupName" maxlength="20" placeholder="比如：日常 / 工作 / 心情" data-autofocus /></div>' +
+        '<div class="field"><label>权重（越大越常出现）</label><input type="number" id="newStatusGroupWeight" min="1" max="99" value="1" /></div>' +
+        '<div class="field"><label>状态（一行一条）</label><textarea id="newStatusItems" style="min-height:100px" placeholder="在线&#10;刚睡醒&#10;在想你"></textarea></div>',
+      actions: [
+        { label: '取消', kind: 'ghost' },
+        {
+          label: '创建', kind: 'primary',
+          onClick: function (card) {
+            const name = ($('#newStatusGroupName', card).value || '').trim();
+            if (!name) { Z.toast('先写个分组名'); return false; }
+            const items = ($('#newStatusItems', card).value || '').split(/\r?\n/)
+              .map(function (x) { return x.trim(); }).filter(Boolean);
+            if (!items.length) { Z.toast('至少写一条状态'); return false; }
+            if (!S().statusGroups) S().statusGroups = [];
+            S().statusGroups.push({
+              id: Z.uid('sg'), name: name,
+              weight: Math.max(1, Math.min(99, Number($('#newStatusGroupWeight', card).value) || 1)),
+              items: items
+            });
+            Z.save();
+            renderStatusLibrary();
+            Z.toast('状态分组已创建');
+          }
+        }
+      ]
+    });
+  }
+
+  function bindStatusLibrary() {
+    const host = $('#statusGroupList');
+    if (!host) return;
+    host.addEventListener('change', function (e) {
+      const item = e.target.closest('[data-status-group]');
+      if (!item) return;
+      const g = (S().statusGroups || []).find(function (x) { return x.id === item.dataset.statusGroup; });
+      if (!g) return;
+      if (e.target.classList.contains('status-weight')) {
+        g.weight = Math.max(1, Math.min(99, Number(e.target.value) || 1));
+        e.target.value = g.weight;
+        Z.save();
+      }
+    });
+    host.addEventListener('input', function (e) {
+      if (!e.target.classList.contains('status-items')) return;
+      const item = e.target.closest('[data-status-group]');
+      if (!item) return;
+      const g = (S().statusGroups || []).find(function (x) { return x.id === item.dataset.statusGroup; });
+      if (!g) return;
+      g.items = String(e.target.value || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+      Z.save();
+    });
+    host.addEventListener('click', function (e) {
+      const del = e.target.closest('[data-del-status-group]');
+      if (!del) return;
+      const g = (S().statusGroups || []).find(function (x) { return x.id === del.dataset.delStatusGroup; });
+      if (!g) return;
+      Z.confirm({
+        title: '删除状态分组「' + g.name + '」？',
+        text: '这一组里的状态会一起删除。',
+        yes: '删除',
+        onYes: function () {
+          S().statusGroups = (S().statusGroups || []).filter(function (x) { return x.id !== g.id; });
+          Z.save();
+          renderStatusLibrary();
+          Z.toast('已删除状态分组');
+        }
+      });
+    });
   }
 
   /* ================= 梦角管理 ================= */
@@ -898,6 +1004,26 @@
   }
 
   let cardGroupState = {};
+  let cardTab = 'main';
+  let cardsView = 'list';
+  let cardSearch = '';
+  let cardFilter = 'all';
+
+  const GROUP_COLORS = [
+    { dot: '#a98bd3', soft: '#f1ebf9', ink: '#7d5aad' },
+    { dot: '#e3a76f', soft: '#fbf1e5', ink: '#a97438' },
+    { dot: '#e5c65a', soft: '#fbf6e0', ink: '#a3831f' },
+    { dot: '#7fbf9e', soft: '#e9f7f0', ink: '#3f8a67' },
+    { dot: '#7ea6d9', soft: '#eaf2fc', ink: '#4a75a8' },
+    { dot: '#d98fb3', soft: '#fbeaf2', ink: '#a95278' }
+  ];
+  const LOOSE_COLOR = { dot: '#b9b4be', soft: '#f2f1f4', ink: '#7f7a86' };
+
+  function groupColor(index) { return GROUP_COLORS[index % GROUP_COLORS.length]; }
+
+  function colorVars(color) {
+    return 'style="--dot:' + color.dot + ';--dot-soft:' + color.soft + ';--dot-ink:' + color.ink + '"';
+  }
 
   function sceneGroups(scene) {
     return (S().cardGroups || []).filter(function (g) { return g.scene === scene; });
@@ -918,38 +1044,102 @@
     if (!sceneGroups(cardScene).some(function (g) { return g.id === sel.value; })) sel.value = '';
   }
 
-  function cardItemHTML(c) {
-    const scene = Z.SCENES.find(function (s) { return s.key === c.scene; }) || Z.SCENES[0];
-    return '<div class="card-item" data-card="' + esc(c.id) + '">' +
-      '<div class="card-text">' + esc(c.text) +
-      '<div class="card-sub"><span class="card-tag">' + esc(scene.emoji + ' ' + scene.name) + '</span>' +
-      (c.status ? '<span class="card-status-tag">💬 ' + esc(c.status) + '</span>' : '') +
-      '<span>用过 ' + (c.used || 0) + ' 次</span></div></div>' +
-      '<div class="card-tools">' +
-      '<button class="card-tool" type="button" data-edit-card="' + esc(c.id) + '" aria-label="编辑">✎</button>' +
-      '<button class="card-tool" type="button" data-del-card="' + esc(c.id) + '" aria-label="删除">✕</button>' +
+  const SVG = {
+    pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 4 3v2h-5v4l-1 2-1-2v-4H6v-2l4-3z"/></svg>',
+    tag: '<svg viewBox="0 0 24 24"><path d="M4 5h7l9 9-6 6-9-9z"/><circle cx="8.5" cy="9.5" r="1"/></svg>',
+    edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24"><path d="m7 9 5 5 5-5"/></svg>',
+    chevronRight: '<svg viewBox="0 0 24 24"><path d="m9 7 5 5-5 5"/></svg>'
+  };
+
+  function cardItemHTML(c, color) {
+    const gName = c.groupId ? (Z.groupName(c.groupId) || '未分组') : '未分组';
+    return '<div class="cards-row' + (c.pinned ? ' pinned' : '') + '" data-card="' + esc(c.id) + '">' +
+      '<div class="cards-row-main">' +
+      '<p class="cards-row-text">' + esc(c.text) + '</p>' +
+      '<div class="cards-row-meta">' +
+      '<span class="cards-tag" ' + colorVars(color) + '>' + esc(gName) + '</span>' +
+      (c.status ? '<span class="cards-tag" style="--dot-soft:#f4f0e4;--dot-ink:#8b7432">💬 ' + esc(c.status) + '</span>' : '') +
+      '<span class="cards-used">用过 ' + (c.used || 0) + ' 次</span>' +
+      '</div></div>' +
+      '<div class="cards-row-tools">' +
+      '<button class="group-ico-btn" type="button" data-pin-card="' + esc(c.id) + '" aria-label="置顶">' + SVG.pin + '</button>' +
+      '<button class="group-ico-btn" type="button" data-tag-card="' + esc(c.id) + '" aria-label="标签">' + SVG.tag + '</button>' +
+      '<button class="group-ico-btn" type="button" data-edit-card="' + esc(c.id) + '" aria-label="编辑">' + SVG.edit + '</button>' +
+      '<button class="group-ico-btn" type="button" data-del-card="' + esc(c.id) + '" aria-label="删除">' + SVG.trash + '</button>' +
       '</div></div>';
+  }
+
+  function renderEmojiLibrary() {
+    const host = $('#emojiLibGrid');
+    if (!host) return;
+    const lib = S().emojiLibrary || [];
+    host.innerHTML = lib.map(function (e, i) {
+      return '<button class="emoji-lib-cell" type="button" data-emoji-lib="' + esc(e) + '">' + esc(e) +
+        '<span class="emoji-lib-del" data-del-emoji="' + i + '" role="button" aria-label="删除">×</span></button>';
+    }).join('') + '<button class="emoji-lib-cell" type="button" data-add-emoji aria-label="添加 Emoji">＋</button>';
+  }
+
+  function renderStickerLibrary() {
+    const host = $('#stickerLibGrid');
+    if (!host) return;
+    const list = S().stickers || [];
+    const cells = list.map(function (st) {
+      return '<button class="sticker-lib-cell" type="button" data-sticker-lib="' + esc(st.id) + '">' +
+        '<img src="' + esc(st.data) + '" alt="表情包" />' +
+        '<span class="sticker-lib-del" data-del-sticker="' + esc(st.id) + '" role="button" aria-label="删除">×</span>' +
+        '</button>';
+    }).join('');
+    host.innerHTML = cells + '<button class="sticker-lib-cell sticker-lib-add" type="button" data-add-sticker aria-label="添加表情包">＋</button>';
   }
 
   function renderCards() {
     renderSceneChips();
-    const scene = Z.SCENES.find(function (s) { return s.key === cardScene; }) || Z.SCENES[0];
-    const list = S().cards.filter(function (c) { return c.scene === cardScene; });
-    const label = $('#cardSceneLabel');
-    if (label) label.textContent = scene.name + '字卡';
     const counter = $('#cardCounter');
-    if (counter) counter.textContent = list.length + ' 张 / 共 ' + S().cards.length + ' 张';
-    renderCardGroupSelect();
+    if (counter) counter.textContent = S().cards.length + ' 张字卡';
+
+    $$('#cardsTabs [data-card-tab]').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.cardTab === cardTab);
+    });
+    const mainPane = $('#cardsMainPane');
+    const emojiPane = $('#cardsEmojiPane');
+    const stickerPane = $('#cardsStickerPane');
+    if (mainPane) mainPane.hidden = cardTab !== 'main';
+    if (emojiPane) emojiPane.hidden = cardTab !== 'emoji';
+    if (stickerPane) stickerPane.hidden = cardTab !== 'sticker';
+    const chips = $('#sceneChips');
+    if (chips) chips.hidden = cardTab !== 'main';
+    const viewBtn = $('[data-action="cards-view"]');
+    if (viewBtn) viewBtn.classList.toggle('on', cardsView === 'grid');
+    const filterBtn = $('[data-action="cards-filter"]');
+    if (filterBtn) filterBtn.classList.toggle('on', cardFilter !== 'all');
+
+    renderEmojiLibrary();
+    renderStickerLibrary();
 
     const host = $('#cardsList');
     if (!host) return;
+    host.classList.toggle('grid', cardsView === 'grid');
+
+    let list = S().cards.filter(function (c) { return c.scene === cardScene; });
+    if (cardSearch.trim()) {
+      const q = cardSearch.trim().toLowerCase();
+      list = list.filter(function (c) { return String(c.text || '').toLowerCase().indexOf(q) !== -1; });
+    }
+    if (cardFilter === 'pinned') list = list.filter(function (c) { return !!c.pinned; });
+    else if (cardFilter === 'status') list = list.filter(function (c) { return !!c.status; });
+    else if (cardFilter === 'unused') list = list.filter(function (c) { return !c.used; });
+
     if (!list.length) {
       const first = !S().cards.length;
-      host.innerHTML = '<div class="card-empty">' +
+      host.innerHTML = '<div class="cards-empty"><b>' +
+        (cardSearch.trim() ? '没有找到这张字卡' : (first ? '字卡库还是空的' : '这个场景还没有字卡')) +
+        '</b>' +
         (first
-          ? '字卡库还是空的。<br>先写一句 ' + esc(S().profile.char) + ' 会说的话吧，<br>TA 才有台词回你。'
-          : '这个场景还没有字卡。<br>写一句 ' + esc(S().profile.char) + ' 会说的话，放进来。') +
-        '<br><span style="font-size:10.5px;color:#c0c0c0">场景空着时，会暂时借用「通用」或其它场景的字卡。</span></div>';
+          ? '先写一句 ' + esc(S().profile.char) + ' 会说的话吧，TA 才有台词回你。'
+          : '点下面的「＋ 新增」写一张。场景空着时，会暂时借用「通用」或其它场景的字卡。') +
+        '</div>';
       updateHints();
       return;
     }
@@ -957,55 +1147,62 @@
     const groups = sceneGroups(cardScene);
     const known = {};
     groups.forEach(function (g) { known[g.id] = true; });
-    const buckets = groups.map(function (g) {
+    const buckets = groups.map(function (g, i) {
       return {
-        id: g.id, name: g.name, loose: false,
+        id: g.id, name: g.name, loose: false, color: groupColor(i),
         items: list.filter(function (c) { return c.groupId === g.id; })
       };
     });
     buckets.push({
-      id: '', name: '未分组', loose: true,
+      id: '', name: '未分组', loose: true, color: LOOSE_COLOR,
       items: list.filter(function (c) { return !c.groupId || !known[c.groupId]; })
     });
 
     host.innerHTML = buckets.map(function (b) {
       const key = b.id || '__none';
-      const open = cardGroupState[key] != null ? !!cardGroupState[key] : b.loose;
+      const open = cardGroupState[key] !== false;
       const count = b.items.length;
-      const head = '<button class="card-group-head" type="button" data-toggle-group="' + esc(key) + '">' +
-        '<span class="group-arrow">' + (open ? '▾' : '▸') + '</span>' +
-        '<b>' + esc(b.name) + '</b>' +
-        '<span class="group-count">' + count + ' 张</span>' +
-        (b.loose ? '' : '<span class="group-tools">' +
-          '<span class="card-tool" role="button" tabindex="0" data-rename-group="' + esc(b.id) + '" aria-label="重命名">✎</span>' +
-          '<span class="card-tool" role="button" tabindex="0" data-del-group="' + esc(b.id) + '" aria-label="删除分组">✕</span>' +
-          '</span>') +
-        '</button>';
-      const body = '<div class="card-group-body"' + (open ? '' : ' hidden') + '>' +
-        (count ? b.items.map(cardItemHTML).join('') : '<div class="card-group-empty">这个分组还没有字卡</div>') +
+      const items = b.items.slice().sort(function (a, c) {
+        if (!!a.pinned !== !!c.pinned) return a.pinned ? -1 : 1;
+        return (c.createdAt || 0) - (a.createdAt || 0);
+      });
+      const head = '<div class="cards-group-head" ' + colorVars(b.color) + '>' +
+        '<button class="cards-group-toggle" type="button" data-toggle-group="' + esc(key) + '">' +
+        '<span class="group-dot"></span>' +
+        '<span class="group-name">' + esc(b.name) + '</span>' +
+        '<span class="group-count">' + count + ' 条</span>' +
+        '</button>' +
+        '<div class="cards-group-actions">' +
+        (b.loose ? '' : '<button class="group-ico-btn" type="button" data-rename-group="' + esc(b.id) + '" aria-label="编辑分组">' + SVG.edit + '</button>') +
+        '<button class="group-ico-btn" type="button" data-toggle-group="' + esc(key) + '" aria-label="折叠">' +
+        (open ? SVG.chevron : SVG.chevronRight) + '</button>' +
+        '</div></div>';
+      const body = '<div class="cards-group-body"' + (open ? '' : ' hidden') + '>' +
+        (count ? items.map(function (c) { return cardItemHTML(c, b.color); }).join('') : '<div class="cards-group-empty">这个分组还没有字卡</div>') +
         '</div>';
-      return '<div class="card-group" data-group="' + esc(key) + '">' + head + body + '</div>';
+      return '<div class="cards-group" data-group="' + esc(key) + '">' + head + body + '</div>';
     }).join('');
     updateHints();
   }
 
   function addCard() {
     const el = $('#newCardText');
-    if (!el) return;
+    if (!el) return false;
     const text = el.value.trim();
-    if (!text) { Z.toast('先写一句 TA 的台词'); return; }
+    if (!text) { Z.toast('先写一句 TA 的台词'); return false; }
     const statusEl = $('#newCardStatus');
     const status = statusEl ? statusEl.value.trim() : '';
     const groupEl = $('#newCardGroup');
     const groupId = groupEl ? groupEl.value : '';
     const dup = S().cards.some(function (c) { return c.scene === cardScene && c.text.trim() === text; });
-    if (dup) { Z.toast('这个场景里已经有同一张字卡了'); return; }
+    if (dup) { Z.toast('这个场景里已经有同一张字卡了'); return false; }
     S().cards.push({
       id: Z.uid('card'),
       scene: cardScene,
       text: text,
       status: status,
       groupId: groupId,
+      pinned: false,
       used: 0,
       createdAt: Date.now()
     });
@@ -1015,6 +1212,68 @@
     if (groupId) cardGroupState[groupId] = true;
     renderCards();
     Z.toast('字卡已放进「' + Z.sceneName(cardScene) + (groupId ? ' · ' + Z.groupName(groupId) : '') + '」', 1500);
+    return true;
+  }
+
+  function openAddCardModal() {
+    const scene = Z.SCENES.find(function (s) { return s.key === cardScene; }) || Z.SCENES[0];
+    Z.openModal({
+      title: '新增字卡 · ' + scene.name,
+      body:
+        '<div class="cards-add-form">' +
+        '<label>字卡内容<textarea id="newCardText" placeholder="写一句 TA 会说的话…&#10;可以用 {{char}} 代表 TA，{{user}} 代表你。" data-autofocus></textarea></label>' +
+        '<label>梦角状态（可选）<input type="text" id="newCardStatus" maxlength="30" placeholder="比如：正在忙 / 在想你" /></label>' +
+        '<label>放进分组<select id="newCardGroup">' + groupOptionsHTML(cardScene, '') + '</select></label>' +
+        '</div>' +
+        '<p class="field-hint">一张字卡 = 一条回复。回复时会从字卡库里随机抽取。</p>',
+      actions: [
+        { label: '取消', kind: 'ghost' },
+        {
+          label: '添加', kind: 'primary',
+          onClick: function () { return addCard() !== false; }
+        }
+      ]
+    });
+  }
+
+  function addEmojiModal() {
+    Z.openModal({
+      title: '添加 Emoji',
+      body: '<div class="field"><label>Emoji（可以一次粘贴多个，用空格分隔）</label>' +
+        '<input type="text" id="newEmojiInput" placeholder="🌙  ✨  🥰" data-autofocus /></div>' +
+        '<p class="field-hint">TA 回复时 20% 概率会带上一个 Emoji。最多 80 个。</p>',
+      actions: [
+        { label: '取消', kind: 'ghost' },
+        {
+          label: '添加', kind: 'primary',
+          onClick: function (card) {
+            const raw = ($('#newEmojiInput', card).value || '').trim();
+            if (!raw) { Z.toast('先输入一个 Emoji'); return false; }
+            if (!S().emojiLibrary) S().emojiLibrary = [];
+            const parts = raw.split(/\s+/).filter(Boolean);
+            let added = 0;
+            parts.forEach(function (e) {
+              if (S().emojiLibrary.indexOf(e) !== -1) return;
+              if (S().emojiLibrary.length >= 80) return;
+              S().emojiLibrary.push(e);
+              added++;
+            });
+            if (!added) { Z.toast('这些 Emoji 已经在库里了'); return false; }
+            Z.save();
+            renderCards();
+            Z.toast('已添加 ' + added + ' 个 Emoji');
+          }
+        }
+      ]
+    });
+  }
+
+  function addStickerFromCards() {
+    if (Z.chat && Z.chat.addStickerFile) Z.chat.addStickerFile();
+    else {
+      const input = $('#stickerFile');
+      if (input) { input.value = ''; input.click(); }
+    }
   }
 
   function createCardGroup() {
@@ -1049,9 +1308,11 @@
     const g = (S().cardGroups || []).find(function (x) { return x.id === id; });
     if (!g) return;
     Z.openModal({
-      title: '重命名分组',
-      body: '<div class="field"><label>分组名称</label><input type="text" id="renameGroupName" maxlength="20" value="' + esc(g.name) + '" data-autofocus /></div>',
+      title: '编辑分组',
+      body: '<div class="field"><label>分组名称</label><input type="text" id="renameGroupName" maxlength="20" value="' + esc(g.name) + '" data-autofocus /></div>' +
+        '<p class="field-hint">分组里现在有 ' + S().cards.filter(function (c) { return c.groupId === id; }).length + ' 张字卡。删除分组不会删除字卡。</p>',
       actions: [
+        { label: '删除分组', kind: 'danger', onClick: function () { setTimeout(function () { deleteCardGroup(id); }, 80); } },
         { label: '取消', kind: 'ghost' },
         {
           label: '保存', kind: 'primary',
@@ -1203,6 +1464,111 @@
     });
   }
 
+  function togglePinCard(id) {
+    const c = S().cards.find(function (x) { return x.id === id; });
+    if (!c) return;
+    c.pinned = !c.pinned;
+    Z.save();
+    renderCards();
+    Z.toast(c.pinned ? '已置顶这张字卡' : '已取消置顶', 1200);
+  }
+
+  function editCardTag(id) {
+    const c = S().cards.find(function (x) { return x.id === id; });
+    if (!c) return;
+    Z.openModal({
+      title: '字卡标签',
+      body:
+        '<div class="field"><label>分组</label><select id="tagCardGroup">' + groupOptionsHTML(c.scene, c.groupId || '') + '</select></div>' +
+        '<div class="field"><label>状态（可选）</label><input type="text" id="tagCardStatus" maxlength="30" value="' + esc(c.status || '') + '" placeholder="比如：正在忙 / 在想你" /></div>',
+      actions: [
+        { label: '取消', kind: 'ghost' },
+        {
+          label: '保存', kind: 'primary',
+          onClick: function (card) {
+            c.groupId = $('#tagCardGroup', card).value || '';
+            c.status = ($('#tagCardStatus', card).value || '').trim();
+            Z.save();
+            renderCards();
+            Z.toast('标签已更新');
+          }
+        }
+      ]
+    });
+  }
+
+  function exportSceneCards() {
+    const list = S().cards.filter(function (c) { return c.scene === cardScene; });
+    if (!list.length) { Z.toast('这个场景还没有字卡'); return; }
+    const data = list.map(function (c) {
+      return {
+        scene: c.scene,
+        text: c.text,
+        status: c.status || '',
+        group: c.groupId ? (Z.groupName(c.groupId) || '') : '',
+        pinned: !!c.pinned
+      };
+    });
+    Z.download('字卡-' + Z.sceneName(cardScene) + '-' + stamp() + '.json', JSON.stringify(data, null, 2), 'application/json;charset=utf-8');
+    Z.toast('已导出 ' + data.length + ' 张字卡');
+  }
+
+  function importCardsFile() {
+    const input = $('#cardsImportFile');
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  function applyCardsImport(rawText) {
+    let rows = [];
+    try {
+      const data = JSON.parse(rawText);
+      if (Array.isArray(data)) rows = data;
+      else if (data && Array.isArray(data.cards)) rows = data.cards;
+    } catch (e) {
+      rows = String(rawText || '').split(/\r?\n/).map(function (line) {
+        return { scene: cardScene, text: line.trim() };
+      }).filter(function (x) { return x.text; });
+    }
+    if (!rows.length) { Z.toast('没有可导入的字卡'); return; }
+    const groups = sceneGroups(cardScene);
+    let added = 0;
+    rows.forEach(function (row) {
+      if (!row) return;
+      const text = String(row.text || row.content || '').trim();
+      if (!text) return;
+      const scene = row.scene && Z.SCENES.some(function (s) { return s.key === row.scene; }) ? row.scene : cardScene;
+      const dup = S().cards.some(function (c) { return c.scene === scene && c.text.trim() === text; });
+      if (dup) return;
+      let groupId = '';
+      if (row.group) {
+        const g = sceneGroups(scene).find(function (x) { return x.name === row.group; });
+        if (g) groupId = g.id;
+      } else if (row.groupId && sceneGroups(scene).some(function (x) { return x.id === row.groupId; })) {
+        groupId = row.groupId;
+      }
+      S().cards.push({
+        id: Z.uid('card'), scene: scene, text: text,
+        status: String(row.status || ''), groupId: groupId,
+        pinned: !!row.pinned, used: 0, createdAt: Date.now()
+      });
+      added++;
+    });
+    Z.save();
+    renderCards();
+    Z.toast(added ? ('已导入 ' + added + ' 张字卡') : '这些字卡都已经有了');
+  }
+
+  function cardsFilterSheet() {
+    Z.sheet([
+      { label: '全部字卡', sub: cardFilter === 'all' ? '当前' : '', onClick: function () { cardFilter = 'all'; renderCards(); } },
+      { label: '只看置顶', sub: cardFilter === 'pinned' ? '当前' : '', onClick: function () { cardFilter = 'pinned'; renderCards(); } },
+      { label: '只看带状态', sub: cardFilter === 'status' ? '当前' : '', onClick: function () { cardFilter = 'status'; renderCards(); } },
+      { label: '只看没用过', sub: cardFilter === 'unused' ? '当前' : '', onClick: function () { cardFilter = 'unused'; renderCards(); } }
+    ]);
+  }
+
   function cardsMore() {
     const scene = Z.SCENES.find(function (s) { return s.key === cardScene; }) || Z.SCENES[0];
     Z.sheet([
@@ -1262,38 +1628,97 @@
         const chip = e.target.closest('[data-scene]');
         if (!chip) return;
         cardScene = chip.dataset.scene;
+        cardSearch = '';
+        const search = $('#cardsSearch');
+        if (search) search.value = '';
         renderCards();
       });
     }
-    const add = $('#addCardBtn');
-    if (add) add.addEventListener('click', addCard);
-    const input = $('#newCardText');
-    if (input) {
-      input.addEventListener('keydown', function (e) {
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-          e.preventDefault();
-          addCard();
-        }
+
+    const tabs = $('#cardsTabs');
+    if (tabs) {
+      tabs.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-card-tab]');
+        if (!btn) return;
+        cardTab = btn.dataset.cardTab;
+        renderCards();
       });
     }
+
+    const search = $('#cardsSearch');
+    if (search) {
+      search.addEventListener('input', function () {
+        cardSearch = search.value;
+        renderCards();
+      });
+    }
+
     const list = $('#cardsList');
     if (list) {
       list.addEventListener('click', function (e) {
         const rename = e.target.closest('[data-rename-group]');
         if (rename) { e.stopPropagation(); renameCardGroup(rename.dataset.renameGroup); return; }
-        const delGroup = e.target.closest('[data-del-group]');
-        if (delGroup) { e.stopPropagation(); deleteCardGroup(delGroup.dataset.delGroup); return; }
         const toggle = e.target.closest('[data-toggle-group]');
         if (toggle) {
           const key = toggle.dataset.toggleGroup;
-          cardGroupState[key] = !cardGroupState[key];
+          cardGroupState[key] = cardGroupState[key] === false;
           renderCards();
           return;
         }
+        const pin = e.target.closest('[data-pin-card]');
+        if (pin) { togglePinCard(pin.dataset.pinCard); return; }
+        const tag = e.target.closest('[data-tag-card]');
+        if (tag) { editCardTag(tag.dataset.tagCard); return; }
         const edit = e.target.closest('[data-edit-card]');
         if (edit) { editCard(edit.dataset.editCard); return; }
         const del = e.target.closest('[data-del-card]');
         if (del) { deleteCard(del.dataset.delCard); return; }
+      });
+    }
+
+    const emojiHost = $('#emojiLibGrid');
+    if (emojiHost) {
+      emojiHost.addEventListener('click', function (e) {
+        const del = e.target.closest('[data-del-emoji]');
+        if (del) {
+          e.stopPropagation();
+          const idx = Number(del.dataset.delEmoji);
+          S().emojiLibrary.splice(idx, 1);
+          Z.save();
+          renderCards();
+          return;
+        }
+        if (e.target.closest('[data-add-emoji]')) addEmojiModal();
+      });
+    }
+
+    const stickerHost = $('#stickerLibGrid');
+    if (stickerHost) {
+      stickerHost.addEventListener('click', function (e) {
+        const del = e.target.closest('[data-del-sticker]');
+        if (del) {
+          e.stopPropagation();
+          S().stickers = (S().stickers || []).filter(function (x) { return x.id !== del.dataset.delSticker; });
+          Z.save();
+          renderCards();
+          if (Z.chat && Z.chat.paintEmojiPanel) Z.chat.paintEmojiPanel();
+          Z.toast('已删除表情包');
+          return;
+        }
+        if (e.target.closest('[data-add-sticker]')) addStickerFromCards();
+      });
+    }
+
+    const importInput = $('#cardsImportFile');
+    if (importInput) {
+      importInput.addEventListener('change', function () {
+        const file = importInput.files && importInput.files[0];
+        importInput.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () { applyCardsImport(String(reader.result || '')); };
+        reader.onerror = function () { Z.toast('文件读取失败'); };
+        reader.readAsText(file, 'utf-8');
       });
     }
   }
@@ -1332,7 +1757,7 @@
   }
 
   function applyImport(raw) {
-    const keys = ['profile', 'settings', 'cards', 'messages', 'moments', 'novel', 'reading', 'watch', 'music', 'recent', 'unreadMoments', 'contacts', 'activeContact', 'stickers', 'letters', 'divination', 'games', 'unreadChats', 'charStatuses', 'period', 'surveys', 'moods', 'moodMonth', 'cardGroups', 'avatars', 'bgLibrary', 'voiceClips'];
+    const keys = ['profile', 'settings', 'cards', 'messages', 'moments', 'novel', 'reading', 'watch', 'music', 'recent', 'unreadMoments', 'contacts', 'activeContact', 'stickers', 'letters', 'divination', 'games', 'unreadChats', 'charStatuses', 'period', 'surveys', 'moods', 'moodMonth', 'cardGroups', 'avatars', 'bgLibrary', 'voiceClips', 'emojiLibrary', 'statusGroups', 'statusNextAt', 'moodRollDate'];
     keys.forEach(function (k) {
       if (raw[k] !== undefined) S()[k] = raw[k];
     });
@@ -1432,7 +1857,38 @@
       else if (a === 'reset-all') resetAll();
       else if (a === 'cards-bulk') openBulkCards();
       else if (a === 'cards-more') cardsMore();
+      else if (a === 'cards-add') {
+        if (cardTab === 'emoji') addEmojiModal();
+        else if (cardTab === 'sticker') addStickerFromCards();
+        else openAddCardModal();
+      }
+      else if (a === 'cards-search') {
+        const row = $('#cardsSearchRow');
+        if (row) {
+          row.hidden = !row.hidden;
+          if (!row.hidden) {
+            const s = $('#cardsSearch');
+            if (s) { s.value = cardSearch; s.focus(); }
+          }
+        }
+      }
+      else if (a === 'cards-search-close') {
+        const row = $('#cardsSearchRow');
+        if (row) row.hidden = true;
+        cardSearch = '';
+        const s = $('#cardsSearch');
+        if (s) s.value = '';
+        renderCards();
+      }
+      else if (a === 'cards-filter') cardsFilterSheet();
+      else if (a === 'cards-view') {
+        cardsView = cardsView === 'grid' ? 'list' : 'grid';
+        renderCards();
+      }
+      else if (a === 'cards-import') importCardsFile();
+      else if (a === 'cards-export') exportSceneCards();
       else if (a === 'new-card-group') createCardGroup();
+      else if (a === 'status-group-add') addStatusGroupModal();
       else if (a === 'chat-bg') chooseBg('chat');
       else if (a === 'chat-bg-reset') resetBg('chat');
       else if (a === 'moment-bg') chooseBg('moment');
@@ -1480,6 +1936,7 @@
     bindCharManager();
     bindUserSign();
     bindVoiceClips();
+    bindStatusLibrary();
     bindCards();
     bindData();
     bindBgInputs();
@@ -1518,6 +1975,8 @@
     refreshProfileEverywhere();
   };
   Z.refreshAppearance = refreshAppearance;
+  Z.renderCards = renderCards;
+  Z.app = { renderCards: renderCards, openAddCard: openAddCardModal };
 
   boot();
 })();

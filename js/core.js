@@ -341,7 +341,11 @@
         offlineMakeup: true,
         offlineChance: 25,
         autoCall: true,
-        callChance: 15,
+        callChance: 25,
+        readReceipt: true,
+        readNoReply: false,
+        readNoReplyChance: 30,
+        emojiMix: true,
         notify: false,
         voiceClips: true,
         chatBg: '',
@@ -356,6 +360,15 @@
       avatars: [],
       bgLibrary: [],
       voiceClips: [],
+      emojiLibrary: ['😊', '🥰', '😘', '😳', '🥺', '😭', '😴', '🤔', '😤', '🙃', '😌', '😏',
+        '🌙', '🌸', '✨', '💫', '❤️', '💗', '💞', '🫶', '🎧', '📺', '🍵', '🧸',
+        '🌧️', '☀️', '🍰', '🍓', '🥂', '🎁', '🧧', '📖', '✒️', '🎵', '💤', '🐾'],
+      statusGroups: [
+        { id: 'sg_daily', name: '日常', weight: 3, items: ['在线', '刚睡醒', '在想你', '路上', '准备睡了'] },
+        { id: 'sg_mood', name: '心情', weight: 2, items: ['心情不错', '有点累', '安静', '想听你说话'] },
+        { id: 'sg_work', name: '忙碌', weight: 1, items: ['在忙', '开会中', '写东西', '加班'] }
+      ],
+      statusNextAt: 0,
       messages: [],
       moments: [],
       novel: {
@@ -449,6 +462,10 @@
       avatars: Array.isArray(raw.avatars) ? raw.avatars : [],
       bgLibrary: Array.isArray(raw.bgLibrary) ? raw.bgLibrary : [],
       voiceClips: Array.isArray(raw.voiceClips) ? raw.voiceClips : [],
+      emojiLibrary: Array.isArray(raw.emojiLibrary) ? raw.emojiLibrary : d.emojiLibrary,
+      statusGroups: Array.isArray(raw.statusGroups) ? raw.statusGroups : d.statusGroups,
+      statusNextAt: Number(raw.statusNextAt) || 0,
+      lastActiveAt: Number(raw.lastActiveAt) || Date.now(),
       divination: Object.assign({ history: [] }, raw.divination || {}),
       games: Object.assign({}, d.games, raw.games || {}),
       charStatuses: raw.charStatuses && typeof raw.charStatuses === 'object' ? raw.charStatuses : {},
@@ -503,8 +520,13 @@
     if (st.settings.offlineChance == null) st.settings.offlineChance = 25;
     st.settings.offlineChance = Math.max(0, Math.min(100, Number(st.settings.offlineChance) || 0));
     if (st.settings.autoCall == null) st.settings.autoCall = true;
-    if (st.settings.callChance == null) st.settings.callChance = 15;
+    if (st.settings.callChance == null) st.settings.callChance = 25;
     st.settings.callChance = Math.max(0, Math.min(100, Number(st.settings.callChance) || 0));
+    if (st.settings.readReceipt == null) st.settings.readReceipt = true;
+    if (st.settings.readNoReply == null) st.settings.readNoReply = false;
+    if (st.settings.readNoReplyChance == null) st.settings.readNoReplyChance = 30;
+    st.settings.readNoReplyChance = Math.max(0, Math.min(100, Number(st.settings.readNoReplyChance) || 0));
+    if (st.settings.emojiMix == null) st.settings.emojiMix = true;
     if (st.settings.notify == null) st.settings.notify = false;
     if (st.settings.voiceClips == null) st.settings.voiceClips = true;
     if (st.settings.chatBg == null) st.settings.chatBg = '';
@@ -521,6 +543,30 @@
     if (!Array.isArray(st.avatars)) st.avatars = [];
     if (!Array.isArray(st.bgLibrary)) st.bgLibrary = [];
     if (!Array.isArray(st.voiceClips)) st.voiceClips = [];
+    if (!Array.isArray(st.emojiLibrary)) {
+      st.emojiLibrary = ['😊', '🥰', '😘', '😳', '🥺', '😭', '😴', '🤔', '😤', '🙃', '😌', '😏',
+        '🌙', '🌸', '✨', '💫', '❤️', '💗', '💞', '🫶', '🎧', '📺', '🍵', '🧸'];
+    }
+    st.emojiLibrary = st.emojiLibrary.filter(function (e) { return typeof e === 'string' && e.trim(); });
+    if (!Array.isArray(st.statusGroups)) st.statusGroups = [];
+    st.statusGroups = st.statusGroups.filter(function (g) {
+      return g && typeof g === 'object' && typeof g.name === 'string' && g.name.trim();
+    }).map(function (g) {
+      return {
+        id: g.id || uid('sg'),
+        name: g.name.trim(),
+        weight: Math.max(1, Math.min(99, Number(g.weight) || 1)),
+        items: (Array.isArray(g.items) ? g.items : []).map(function (x) { return String(x || '').trim(); }).filter(Boolean)
+      };
+    });
+    if (!st.statusGroups.length) {
+      st.statusGroups = [
+        { id: 'sg_daily', name: '日常', weight: 3, items: ['在线', '刚睡醒', '在想你', '路上', '准备睡了'] },
+        { id: 'sg_mood', name: '心情', weight: 2, items: ['心情不错', '有点累', '安静', '想听你说话'] },
+        { id: 'sg_work', name: '忙碌', weight: 1, items: ['在忙', '开会中', '写东西', '加班'] }
+      ];
+    }
+    st.statusNextAt = Number(st.statusNextAt) || 0;
     if (st.lastActiveAt == null) st.lastActiveAt = Date.now();
 
     // 首次进入不创建测试梦角；旧数据保留用户已有联系人
@@ -567,7 +613,9 @@
       if (c.groupId && !validGroup[c.groupId]) c.groupId = '';
     });
 
-    if (!st.activeContact || !st.contacts.some(function (c) { return c.id === st.activeContact; })) {
+    if (!st.contacts.length) {
+      st.activeContact = '';
+    } else if (!st.activeContact || !st.contacts.some(function (c) { return c.id === st.activeContact; })) {
       st.activeContact = st.contacts[0].id;
     }
 

@@ -20,6 +20,11 @@
     '🌙', '🌸', '✨', '💫', '❤️', '💗', '💞', '🫶', '🎧', '📺', '🍵', '🧸',
     '🌧️', '☀️', '🍰', '🍓', '🥂', '🎁', '🧧', '📖', '✒️', '🎵', '💤', '🐾'];
 
+  function emojiLibrary() {
+    const lib = (S().emojiLibrary || []).filter(function (e) { return typeof e === 'string' && e; });
+    return lib.length ? lib : EMOJIS;
+  }
+
   /* ---------------- 联系人基础 ---------------- */
   function CID() {
     return S().activeContact || (S().contacts[0] && S().contacts[0].id) || '';
@@ -215,6 +220,10 @@
     const msgs = currentMsgs();
     let html = '';
     let lastTs = 0;
+    let lastMeId = '';
+    msgs.forEach(function (m) {
+      if (m && m.from === 'me' && !m.recalled && m.type !== 'system' && m.type !== 'call') lastMeId = m.id;
+    });
     msgs.forEach(function (m) {
       if (!m) return;
       if (m.type === 'system') {
@@ -238,9 +247,12 @@
         return;
       }
       const me = m.from === 'me';
+      const readMark = (me && m.id === lastMeId && S().settings.readReceipt)
+        ? '<span class="msg-read">' + (m.read ? '已读' : '未读') + '</span>'
+        : '';
       html += '<div class="msg ' + (me ? 'me' : '') + '" data-mid="' + esc(m.id) + '" data-from="' + (me ? 'me' : 'char') + '">' +
         Z.avatar(me ? 'user' : 'char', 'avatar-sm') +
-        '<div class="msg-body">' + bubbleContent(m) + '</div></div>';
+        '<div class="msg-body">' + bubbleContent(m) + readMark + '</div></div>';
     });
     list.innerHTML = html;
     const hint = $('#chatEmptyHint');
@@ -402,6 +414,51 @@
     if (Z.refreshCardBadges) Z.refreshCardBadges();
   }
 
+  function emojiPool() {
+    return (S().emojiLibrary || []).filter(function (e) { return typeof e === 'string' && e; });
+  }
+
+  function rollReplyCount() {
+    const r = Math.random();
+    if (r < 0.75) return 1;
+    if (r < 0.95) return 2;
+    return 3;
+  }
+
+  function recentUserMessages(cid) {
+    return msgsOf(cid).filter(function (m) {
+      return m && m.from === 'me' && !m.recalled && m.type !== 'system' && m.type !== 'call';
+    }).slice(-10);
+  }
+
+  function randomUserQuote(cid) {
+    const list = recentUserMessages(cid);
+    if (!list.length) return null;
+    const m = Z.pick(list);
+    return { from: 'me', name: S().profile.user, text: quoteLabel(m) };
+  }
+
+  function markUserMessagesRead(cid) {
+    if (!S().settings.readReceipt) return;
+    let changed = false;
+    S().messages.forEach(function (m) {
+      if (m && (m.charId || cid) === cid && m.from === 'me' && !m.recalled && m.type !== 'system' && !m.read) {
+        m.read = true;
+        changed = true;
+      }
+    });
+    if (!changed) return;
+    Z.save();
+    if (isChatVisible() && cid === CID()) renderMessages();
+  }
+
+  function emojiForReply() {
+    const pool = emojiPool();
+    if (!pool.length) return '';
+    if (Math.random() >= 0.2) return '';
+    return Z.pick(pool);
+  }
+
   async function triggerReply(options) {
     const o = options || {};
     const cid = o.cid || CID();
@@ -419,14 +476,27 @@
 
     await Z.sleep(Z.rand(Number(st.readMin), Number(st.readMax)) * 1000);
     if (token !== replyTokens[cid] || blocked(cid)) return;
+    markUserMessagesRead(cid);
 
-    const multiChance = Number(st.multi) || 0;
-    const count = Math.random() * 100 < multiChance ? Z.randInt(2, 3) : 1;
+    const count = rollReplyCount();
+    // 用户手动引用优先；否则 30% 从最近十条用户消息里挑一条引用
+    const replyQuote = o.quote || (Math.random() < 0.3 ? randomUserQuote(cid) : null);
 
     for (let i = 0; i < count; i++) {
       const card = Z.pickCard('chat');
-      const text = Z.renderVars(card.text, { char: contact.name });
+      let text = Z.renderVars(card.text, { char: contact.name });
       if (!text) continue;
+
+      let separateEmoji = '';
+      const emo = emojiForReply();
+      if (emo) {
+        if (st.emojiMix !== false) {
+          text = Math.random() < 0.5 ? (emo + ' ' + text) : (text + ' ' + emo);
+        } else {
+          separateEmoji = emo;
+        }
+      }
+
       const typeMs = Math.max(550, Math.min(9000, (text.length / 14) * 1000));
 
       if (st.typing && cid === CID() && isChatVisible()) {
@@ -442,8 +512,22 @@
       addMessage({
         from: 'char', type: 'text', text: text, charId: cid,
         cardStatus: card.status || '',
-        quote: (i === 0 && o.quote) ? o.quote : undefined
+        quote: (i === 0 && replyQuote) ? replyQuote : undefined
       });
+
+      if (separateEmoji) {
+        await Z.sleep(Z.rand(260, 620));
+        if (token !== replyTokens[cid] || blocked(cid)) return;
+        addMessage({ from: 'char', type: 'text', text: separateEmoji, charId: cid });
+      }
+
+      // 每条字卡后，20% 概率附带一张表情包
+      if ((S().stickers || []).length && Math.random() < 0.2) {
+        await Z.sleep(Z.rand(320, 800));
+        if (token !== replyTokens[cid] || blocked(cid)) return;
+        const stk = Z.pick(S().stickers);
+        if (stk) addMessage({ from: 'char', type: 'sticker', sticker: stk, charId: cid });
+      }
 
       if (i < count - 1) {
         await Z.sleep(Z.rand(Number(st.gapMin), Number(st.gapMax)) * 60000);
@@ -451,16 +535,18 @@
       }
     }
 
-    // 偶尔用收藏的表情包回你
-    if (S().stickers.length && Math.random() < 0.14) {
-      await Z.sleep(Z.rand(700, 1500));
+    // 3% 概率反过来拍一拍你
+    if (Math.random() < 0.03) {
+      await Z.sleep(Z.rand(500, 1200));
       if (token !== replyTokens[cid] || blocked(cid)) return;
-      const stk = Z.pick(S().stickers);
-      addMessage({ from: 'char', type: 'sticker', sticker: stk, charId: cid });
+      const pc = Z.pickCard('pat');
+      let suffix = Z.renderVars(pc.text);
+      if (suffix && suffix[0] !== '的' && suffix[0] !== '，' && suffix[0] !== ',') suffix = '，' + suffix;
+      patSystem(false, suffix);
     }
 
     // 偶尔翻出你的签名图
-    if (S().profile.userSignImg && Math.random() < 0.12) {
+    if (S().profile.userSignImg && Math.random() < 0.08) {
       await Z.sleep(Z.rand(900, 1700));
       if (token !== replyTokens[cid] || blocked(cid)) return;
       addMessage({
@@ -473,6 +559,31 @@
     if (!isChatVisible() || cid !== CID()) {
       Z.notify((contact.name || S().profile.char) + ' 发来消息', 'TA 从字卡里挑了一句话给你。', 'zmk-reply-' + cid);
     }
+  }
+
+  /* 点击「说话」：不发消息，也让 TA 回你；开启已读不回时可能只读不回 */
+  function talkToChar() {
+    if (!requireContact()) return;
+    const cid = CID();
+    if (blocked(cid)) { Z.toast('先解除拉黑吧'); return; }
+    if (!Z.cardPool('chat').length) { Z.toast('字卡库还是空的，先写几张 TA 会说的话吧'); return; }
+    const st = S().settings;
+    const chance = Math.max(0, Math.min(100, Number(st.readNoReplyChance) || 0));
+    if (st.readNoReply && Math.random() * 100 < chance) {
+      replyTokens[cid] = (replyTokens[cid] || 0) + 1;
+      const token = replyTokens[cid];
+      if (st.typing && isChatVisible()) {
+        showTyping(true);
+        setTimeout(function () { if (token === replyTokens[cid]) showTyping(false); }, Z.rand(1200, 2400));
+      }
+      setTimeout(function () {
+        if (token !== replyTokens[cid]) return;
+        markUserMessagesRead(cid);
+        Z.toast(((activeContact() && activeContact().name) || 'TA') + ' 已读，但没有回你', 2200);
+      }, Z.rand(1000, 2100));
+      return;
+    }
+    triggerReply({ cid: cid });
   }
 
   async function proactive(silent) {
@@ -514,17 +625,6 @@
       const cid = CID();
       const contact = activeContact();
       if (!contact || blocked(cid)) { scheduleProactive(); return; }
-      // 15%（可调）概率主动打电话
-      const callChance = Math.max(0, Math.min(100, Number(S().settings.callChance) || 0));
-      if (S().settings.autoCall &&
-          document.visibilityState === 'visible' &&
-          !(Z.call && Z.call.isActive && Z.call.isActive()) &&
-          Math.random() * 100 < callChance) {
-        Z.toast((contact.name || 'TA') + ' 给你打电话了', 2200);
-        if (Z.call && Z.call.start) Z.call.start();
-        scheduleProactive();
-        return;
-      }
       if (document.visibilityState === 'hidden') {
         if (!Z.cardPool('chat').length) { scheduleProactive(); return; }
         const card = Z.pickCard('chat');
@@ -536,6 +636,80 @@
       }
       scheduleProactive();
     }, delay);
+  }
+
+  /* 用户主动打给梦角：35% 概率被挂断 */
+  function callChar() {
+    if (!requireContact()) return;
+    const cid = CID();
+    if (blocked(cid)) { Z.toast('先解除拉黑吧'); return; }
+    if (Math.random() < 0.35) {
+      const contact = activeContact();
+      addMessage({ from: 'system', type: 'call', text: '对方已拒绝', charId: cid });
+      Z.toast(((contact && contact.name) || 'TA') + ' 挂断了你的电话', 2400);
+      return;
+    }
+    if (Z.call && Z.call.start) Z.call.start();
+  }
+
+  /* 梦角主动打电话：每 15–60 分钟检查一次，每次 25%（可调）概率拨给你 */
+  let autoCallTimer = null;
+  function scheduleAutoCall() {
+    clearTimeout(autoCallTimer);
+    if (!S().settings.autoCall) return;
+    const delay = Z.rand(15, 60) * 60 * 1000;
+    autoCallTimer = setTimeout(function () {
+      if (!S().settings.autoCall) { scheduleAutoCall(); return; }
+      if (!(S().contacts || []).length) { scheduleAutoCall(); return; }
+      const cid = CID();
+      const contact = activeContact();
+      if (contact && !blocked(cid) &&
+          document.visibilityState === 'visible' &&
+          !(Z.call && Z.call.isActive && Z.call.isActive())) {
+        const chance = Math.max(0, Math.min(100, Number(S().settings.callChance) || 0));
+        if (Math.random() * 100 < chance) {
+          Z.toast((contact.name || 'TA') + ' 给你打电话了', 2400);
+          if (Z.call && Z.call.start) Z.call.start({ incoming: true });
+        }
+      }
+      scheduleAutoCall();
+    }, delay);
+  }
+
+  /* 梦角状态：每 1–8 小时更新一次，先按权重选分组，再在组内随机选 */
+  let statusTimer = null;
+  function pickStatusFromLibrary() {
+    const groups = (S().statusGroups || []).filter(function (g) { return g && g.items && g.items.length; });
+    if (!groups.length) return '';
+    let total = 0;
+    groups.forEach(function (g) { total += Math.max(1, Number(g.weight) || 1); });
+    let r = Math.random() * total;
+    for (let i = 0; i < groups.length; i++) {
+      r -= Math.max(1, Number(groups[i].weight) || 1);
+      if (r <= 0) return Z.pick(groups[i].items);
+    }
+    return Z.pick(groups[groups.length - 1].items);
+  }
+
+  function applyStatusUpdate() {
+    const text = pickStatusFromLibrary();
+    if (text) setCharStatus(text);
+    S().statusNextAt = Date.now() + Z.rand(1, 8) * 60 * 60 * 1000;
+    Z.save();
+    scheduleStatusUpdate();
+  }
+
+  function scheduleStatusUpdate() {
+    clearTimeout(statusTimer);
+    if (!(S().contacts || []).length) return;
+    let next = Number(S().statusNextAt) || 0;
+    if (!next || next <= Date.now()) {
+      S().statusNextAt = Date.now() + Z.rand(1, 8) * 60 * 60 * 1000;
+      Z.save();
+      next = S().statusNextAt;
+    }
+    const delay = Math.max(1000, next - Date.now());
+    statusTimer = setTimeout(applyStatusUpdate, Math.min(delay, 2147483000));
   }
 
   /* 你不在页面的时候，梦角也会自己发消息；回来时补发 */
@@ -810,8 +984,8 @@
     let suffix = text || '';
     if (suffix && suffix[0] !== '的' && suffix[0] !== '，' && suffix[0] !== ',') suffix = '，' + suffix;
     patSystem(true, suffix);
-    // TA 有时会回拍
-    if (Math.random() < 0.68) {
+    // TA 有 3% 概率回拍
+    if (Math.random() < 0.03) {
       const cid = CID();
       replyTokens[cid] = (replyTokens[cid] || 0) + 1;
       const token = replyTokens[cid];
@@ -1105,7 +1279,7 @@
     const panel = $('#emojiPanel');
     if (!panel) return;
     const favorites = S().stickers || [];
-    const emojiGrid = EMOJIS.map(function (e) {
+    const emojiGrid = emojiLibrary().map(function (e) {
       return '<button type="button" data-emoji="' + e + '">' + e + '</button>';
     }).join('');
     const stickerGrid = favorites.length
@@ -1251,9 +1425,10 @@
       });
     }
 
-    const voiceBtn = $('#voiceHintBtn');
-    if (voiceBtn) voiceBtn.addEventListener('click', function () {
-      Z.toast('这里只收字卡消息。想听声音，可以打个电话 ☎️');
+    const talkBtn = $('#talkBtn');
+    if (talkBtn) talkBtn.addEventListener('click', function () {
+      hidePanels();
+      talkToChar();
     });
 
     const chatList = $('#chatList');
@@ -1375,7 +1550,7 @@
         const kind = plus.dataset.plus;
         hidePanels();
         if (kind === 'redpacket') openRedPacketModal();
-        else if (kind === 'call' && window.ZMK.call) Z.call.start();
+        else if (kind === 'call' && window.ZMK.call) callChar();
         else if (kind === 'moments') Z.go('moments');
         else if (kind === 'watch') Z.go('watch');
         else if (kind === 'music') Z.go('music');
@@ -1433,6 +1608,11 @@
     spotCheck: startSpotCheck,
     sendImage: chooseChatImage,
     proactive: proactive,
+    talk: talkToChar,
+    addStickerFile: addStickerFile,
+    paintEmojiPanel: paintEmojiPanel,
+    rescheduleAutoCall: scheduleAutoCall,
+    rescheduleProactive: scheduleProactive,
     markRead: function () { setUnread(CID(), 0); renderChatList(); }
   };
 
@@ -1451,4 +1631,6 @@
   renderMessages();
   offlineCatchUp();
   scheduleProactive();
+  scheduleAutoCall();
+  scheduleStatusUpdate();
 })();

@@ -253,9 +253,7 @@
         <div class="quote-bar" id="quoteBar" hidden></div>
 
         <footer class="composer">
-          <button class="composer-ico" type="button" id="voiceHintBtn" aria-label="语音">
-            <svg viewBox="0 0 24 24" class="svg"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
-          </button>
+          <button class="talk-btn" type="button" id="talkBtn" aria-label="说话" title="不说话，也让 TA 回你一句">说话</button>
           <div class="input-wrap">
             <textarea id="chatInput" rows="1" placeholder="发消息…" maxlength="2000"></textarea>
           </div>
@@ -321,38 +319,74 @@
       </section>
 
       <!-- ============ 字卡库 ============ -->
-      <section class="screen panel" data-screen="cards">
-        <header class="nav">
+      <section class="screen panel screen-cards" data-screen="cards">
+        <header class="nav nav-cards">
           <button class="icon-btn back" type="button" data-back aria-label="返回">
             <svg viewBox="0 0 24 24" class="svg"><path d="M15 5 8 12l7 7"/></svg>
           </button>
-          <h1 class="nav-title">字卡库</h1>
+          <div class="nav-center"><h1 class="nav-title">字卡库</h1><span class="nav-sub" id="cardCounter">0 张字卡</span></div>
           <div class="nav-side">
             <button class="text-btn" type="button" data-action="cards-bulk">批量</button>
-            <button class="icon-btn" type="button" data-action="cards-more" aria-label="更多">
-              <svg viewBox="0 0 24 24" class="svg"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
-            </button>
           </div>
         </header>
-        <div class="scene-chips" id="sceneChips"></div>
+
         <div class="scroll cards-scroll">
-          <div class="card-editor">
-            <div class="card-editor-head">
-              <span id="cardSceneLabel">聊天</span>
-              <span class="counter" id="cardCounter">0 / 0</span>
+          <div class="cards-seg" id="cardsTabs">
+            <button class="cards-seg-btn active" type="button" data-card-tab="main">主字卡</button>
+            <button class="cards-seg-btn" type="button" data-card-tab="emoji">Emoji</button>
+            <button class="cards-seg-btn" type="button" data-card-tab="sticker">表情库</button>
+          </div>
+
+          <div class="cards-toolbar">
+            <div class="cards-toolbar-side">
+              <button class="cards-ico-btn" type="button" data-action="cards-search" aria-label="搜索">
+                <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+              </button>
+              <button class="cards-ico-btn" type="button" data-action="new-card-group" aria-label="新建文件夹">
+                <svg viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 12v4M10 14h4"/></svg>
+              </button>
+              <button class="cards-ico-btn" type="button" data-action="cards-filter" aria-label="筛选">
+                <svg viewBox="0 0 24 24"><path d="M4 6h16l-6 7v5l-4 2v-7z"/></svg>
+              </button>
             </div>
-            <textarea id="newCardText" placeholder="写一句 TA 会说的话…&#10;可以用 {{char}} 代表 TA，{{user}} 代表你。"></textarea>
-            <input class="card-status-input" id="newCardStatus" maxlength="30" placeholder="梦角状态（可选）：比如 正在忙 / 在想你" />
-            <div class="card-group-row">
-              <select class="card-group-select" id="newCardGroup"></select>
-              <button class="ghost-btn small" type="button" data-action="new-card-group">＋ 新建分组</button>
-            </div>
-            <div class="card-editor-foot">
-              <span class="hint">一张字卡 = 一条回复</span>
-              <button class="primary-btn" type="button" id="addCardBtn">添加</button>
+            <div class="cards-toolbar-side">
+              <button class="cards-ico-btn" type="button" data-action="cards-view" aria-label="切换视图">
+                <svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
+              </button>
+              <button class="cards-ico-btn" type="button" data-action="cards-import" aria-label="导入">
+                <svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4"/><path d="M5 19h14"/></svg>
+              </button>
+              <button class="cards-ico-btn" type="button" data-action="cards-export" aria-label="导出">
+                <svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 19h14"/></svg>
+              </button>
             </div>
           </div>
-          <div class="cards-list" id="cardsList"></div>
+
+          <div class="cards-search-row" id="cardsSearchRow" hidden>
+            <input type="search" id="cardsSearch" placeholder="搜索字卡内容…" autocomplete="off" />
+            <button class="text-btn" type="button" data-action="cards-search-close">取消</button>
+          </div>
+
+          <div class="scene-chips" id="sceneChips"></div>
+
+          <div class="cards-pane" id="cardsMainPane">
+            <div class="cards-list" id="cardsList"></div>
+          </div>
+          <div class="cards-pane" id="cardsEmojiPane" hidden>
+            <div class="emoji-lib-head"><b>Emoji 库</b><span>TA 回复时可能带上这些表情</span></div>
+            <div class="emoji-lib" id="emojiLibGrid"></div>
+            <p class="cards-empty-tip">点右上角「＋ 新增」添加 Emoji。回复时 20% 概率带上一个。</p>
+          </div>
+          <div class="cards-pane" id="cardsStickerPane" hidden>
+            <div class="emoji-lib-head"><b>表情库</b><span>最多 30 张</span></div>
+            <div class="sticker-lib" id="stickerLibGrid"></div>
+            <p class="cards-empty-tip">回复时 20% 概率附带一张表情包。</p>
+          </div>
+        </div>
+
+        <div class="cards-fab">
+          <button class="cards-fab-main" type="button" data-action="cards-add">＋ 新增</button>
+          <button class="cards-fab-close" type="button" data-back>关闭</button>
         </div>
       </section>
 
@@ -443,10 +477,7 @@
                 <div class="range-head"><span>回复速度 · 最长等待</span><small class="unit">秒</small></div>
                 <input type="number" class="num-input" id="inpReadMax" min="0.5" max="120" step="0.5" inputmode="decimal" />
               </div>
-              <div class="range-row">
-                <div class="range-head"><span>连发消息概率</span><small class="unit">%</small></div>
-                <input type="number" class="num-input" id="inpMulti" min="0" max="100" step="1" inputmode="numeric" />
-              </div>
+              <p class="settings-note">每次回复随机 1–3 条：1 条 75% · 2 条 20% · 3 条 5%。</p>
               <div class="range-row">
                 <div class="range-head"><span>连发间隔 · 最短</span><small class="unit">分钟</small></div>
                 <input type="number" class="num-input" id="inpGapMin" min="5" max="30" step="1" inputmode="numeric" />
@@ -507,6 +538,39 @@
                 <div class="range-head"><span>主动来电概率</span><small class="unit">%</small></div>
                 <input type="number" class="num-input" id="inpCallChance" min="0" max="100" step="1" inputmode="numeric" />
               </div>
+            </div>
+          </div>
+
+          <div class="settings-group">
+            <div class="group-title">已读与回复</div>
+            <div class="settings-card">
+              <label class="switch-row">
+                <span><b>显示已读状态</b><small>你发出的最后一条消息会显示「已读 / 未读」</small></span>
+                <input type="checkbox" class="switch" id="swReadReceipt" />
+              </label>
+              <label class="switch-row">
+                <span><b>已读不回</b><small>点「说话」时，TA 可能看完但不回你</small></span>
+                <input type="checkbox" class="switch" id="swReadNoReply" />
+              </label>
+              <div class="range-row compact">
+                <div class="range-head"><span>已读不回概率</span><small class="unit">%</small></div>
+                <input type="number" class="num-input" id="inpReadNoReplyChance" min="0" max="100" step="1" inputmode="numeric" />
+              </div>
+              <label class="switch-row">
+                <span><b>Emoji 混合模式</b><small>开启后 Emoji 拼在字卡前后；关闭后单独发一条</small></span>
+                <input type="checkbox" class="switch" id="swEmojiMix" />
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-group" id="statusLibrary">
+            <div class="group-title">
+              <span>梦角状态库</span>
+              <button class="text-btn small" type="button" data-action="status-group-add">＋ 新建分组</button>
+            </div>
+            <div class="settings-card">
+              <div class="status-group-list" id="statusGroupList"></div>
+              <p class="settings-note">每隔 1–8 小时更新一次。先按权重随机选分组，再在组内随机选一条状态。</p>
             </div>
           </div>
 
@@ -1075,6 +1139,7 @@
 <input type="file" id="importFile" accept="application/json,.json" hidden />
 <input type="file" id="readingFile" accept=".txt,.md,text/plain,text/markdown" multiple hidden />
 <input type="file" id="stickerFile" accept="image/*" hidden />
+<input type="file" id="cardsImportFile" accept="application/json,.json,.txt,text/plain" hidden />
 <input type="file" id="chatBgFile" accept="image/*" hidden />
 <input type="file" id="momentBgFile" accept="image/*" hidden />
 <input type="file" id="callBgFile" accept="image/*" hidden />

@@ -1102,6 +1102,24 @@
 
   bindSurveyModal();
 
+  /* 每天首次加载：20% 跳过，否则给 TA 随机一个心情 */
+  function autoMoodRoll() {
+    const today = todayKey();
+    if (S().moodRollDate === today) return;
+    S().moodRollDate = today;
+    Z.save();
+    if (Math.random() < 0.2) return;
+    const m = moods();
+    const cur = m[today] || {};
+    if (cur.char) return;
+    cur.char = Z.pick(MOODS).e;
+    cur.ts = cur.ts || Date.now();
+    m[today] = cur;
+    Z.save();
+  }
+
+  autoMoodRoll();
+
   /* =====================================================
      暴露
      ===================================================== */
